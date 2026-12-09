@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7f2">
+  <title>Daybook — Personal Budget & Expense Analyzer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+  <div class="auth-screen" id="auth-screen">
+    <div class="auth-card">
+      <a class="brand brand-auth" href="#"><span class="brand-mark">d.</span><span>daybook<span class="brand-period">.</span></span></a>
+      <p class="eyebrow">YOUR MONEY, IN FOCUS</p>
+      <h1 id="auth-title">A calmer way<br>to manage money.</h1>
+      <p class="auth-copy">See what comes in, where it goes, and what you can save. Your finances stay yours.</p>
+      <form id="auth-form">
+        <label id="name-field" class="hidden">Your name<input id="auth-name" name="name" autocomplete="name"></label>
+        <label>Email address<input id="auth-email" name="email" type="email" autocomplete="email" required></label>
+        <label>Password<input id="auth-password" name="password" type="password" minlength="8" autocomplete="current-password" required></label>
+        <button class="button button-primary button-wide" id="auth-submit" type="submit">Sign in <span>→</span></button>
+        <p class="form-error" id="auth-error" role="alert"></p>
+      </form>
+      <p class="auth-switch"><span id="auth-switch-label">New to Daybook?</span> <button type="button" class="text-button" id="auth-toggle">Create an account</button></p>
+      <p class="privacy-note"><span class="privacy-dot"></span> Private by design · your data is yours</p>
+    </div>
+    <aside class="auth-visual">
+      <div class="visual-orbit orbit-one"></div><div class="visual-orbit orbit-two"></div>
+      <div class="visual-note"><span class="note-label">A LITTLE PROGRESS, EVERY DAY</span><strong>Small steps.<br>Stronger habits.</strong><span>Make space for what matters.</span></div>
+      <div class="visual-stamp">DB<br><span>№ 08</span></div>
+    </aside>
+  </div>
+
+  <div class="app-shell hidden" id="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#" data-page="overview"><span class="brand-mark">d.</span><span>daybook<span class="brand-period">.</span></span></a>
+      <p class="nav-caption">WORKSPACE</p>
+      <nav class="main-nav" aria-label="Main navigation">
+        <button class="nav-link active" data-page="overview"><span class="nav-icon">◫</span>Overview</button>
+        <button class="nav-link" data-page="transactions"><span class="nav-icon">↕</span>Transactions</button>
+        <button class="nav-link" data-page="budgets"><span class="nav-icon">◎</span>Budgets</button>
+        <button class="nav-link" data-page="reports"><span class="nav-icon">▥</span>Reports</button>
+      </nav>
+      <p class="nav-caption nav-caption-spaced">YOUR TOOLS</p>
+      <nav class="main-nav" aria-label="Tools">
+        <button class="nav-link" data-page="exchange"><span class="nav-icon">⇄</span>Currency exchange</button>
+        <button class="nav-link" data-page="pipeline"><span class="nav-icon">⌁</span>Data pipeline</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <a class="side-resource" href="/architecture"><span class="resource-symbol">↗</span><span><b>System architecture</b><small>How Daybook works</small></span></a>
+        <div class="user-card"><div class="avatar" id="user-avatar">D</div><div class="user-details"><b id="user-name">Daybook user</b><small>Personal account</small></div><button id="logout-button" class="icon-button" aria-label="Sign out" title="Sign out">↗</button></div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <button id="menu-button" class="icon-button menu-button" aria-label="Open navigation">☰</button>
+        <div class="breadcrumbs"><span>Workspace</span><span class="crumb-slash">/</span><b id="page-breadcrumb">Overview</b></div>
+        <div class="topbar-actions"><span class="month-pill"><span class="live-dot"></span><span id="current-month">This month</span></span><button class="button button-primary top-add" id="top-add-button"><span>＋</span> Add transaction</button></div>
+      </header>
+
+      <div class="content" id="page-content">
+        <section class="page-section active" id="page-overview">
+          <div class="page-heading">
+            <div><p class="eyebrow">YOUR MONEY AT A GLANCE</p><h1>Good things grow <em>with intention.</em></h1><p class="page-subtitle">A little clarity goes a long way. Here's your monthly picture.</p></div>
+            <button class="button button-quiet" data-action="export">↓ <span>Export report</span></button>
+          </div>
+          <div class="stat-grid">
+            <article class="stat-card balance-card"><div class="stat-top"><span class="stat-label">Available balance</span><span class="stat-icon">◌</span></div><strong class="stat-value" id="stat-balance">₱0.00</strong><span class="stat-foot"><span class="trend-neutral">●</span> Income minus expenses this month</span><div class="balance-decoration"></div></article>
+            <article class="stat-card"><div class="stat-top"><span class="stat-label">Income</span><span class="stat-icon green-icon">↙</span></div><strong class="stat-value" id="stat-income">₱0.00</strong><span class="stat-foot">Money in this month</span></article>
+            <article class="stat-card"><div class="stat-top"><span class="stat-label">Spent</span><span class="stat-icon peach-icon">↗</span></div><strong class="stat-value" id="stat-spent">₱0.00</strong><span class="stat-foot">Out of your monthly income</span></article>
+            <article class="stat-card"><div class="stat-top"><span class="stat-label">Savings rate</span><span class="stat-icon lilac-icon">✳</span></div><strong class="stat-value" id="stat-savings">0%</strong><span class="stat-foot">A good habit in progress</span></article>
+          </div>
+          <div class="dashboard-grid">
+            <article class="panel spending-panel">
+              <div class="panel-heading"><div><p class="eyebrow">SPENDING SNAPSHOT</p><h2>Where it goes</h2></div><span class="period-label" id="chart-period">This month</span></div>
+              <div class="chart-layout"><div class="donut-wrap"><canvas id="spending-chart" aria-label="Monthly expenses by category"></canvas><div class="donut-center"><small>MONTHLY</small><strong id="donut-total">₱0</strong><span>spent</span></div></div><div class="legend-list" id="category-legend"></div></div>
+            </article>
+            <article class="panel budget-panel">
+              <div class="panel-heading"><div><p class="eyebrow">A GENTLE CHECK-IN</p><h2>Monthly budgets</h2></div><button class="link-button" data-page="budgets">See all <span>→</span></button></div>
+              <div id="budget-preview" class="budget-preview"><div class="empty-state compact-empty"><span class="empty-illustration">◎</span><p>Your budget starts here.</p><button class="link-button" data-page="budgets">Set your first budget →</button></div></div>
+            </article>
+          </div>
+          <article class="panel activity-panel">
+            <div class="panel-heading"><div><p class="eyebrow">THE LATEST</p><h2>Recent activity</h2></div><button class="link-button" data-page="transactions">All transactions <span>→</span></button></div>
+            <div class="table-wrap"><table><thead><tr><th>TRANSACTION</th><th>CATEGORY</th><th>DATE</th><th>TYPE</th><th class="amount-col">AMOUNT</th></tr></thead><tbody id="recent-transactions"><tr><td colspan="5" class="table-empty">Your recent transactions will appear here.</td></tr></tbody></table></div>
+          </article>
+          <footer class="page-footer"><span>Made for mindful money moments.</span><span>CS-08 · Personal Budget & Expense Analyzer</span></footer>
+        </section>
+
+        <section class="page-section" id="page-transactions">
+          <div class="page-heading"><div><p class="eyebrow">EVERY LITTLE DETAIL</p><h1>Your <em>transactions.</em></h1><p class="page-subtitle">Keep track of money in and money out, all in one place.</p></div><button class="button button-primary" id="transactions-add"><span>＋</span> Add transaction</button></div>
+          <article class="panel page-panel"><div class="panel-heading"><div><p class="eyebrow">YOUR ACTIVITY</p><h2>All transactions</h2></div><div class="table-tools"><label class="button button-quiet import-button" for="csv-import">↑ <span>Import CSV</span></label><input id="csv-import" class="hidden" type="file" accept=".csv,text/csv"><div class="filter-wrap"><select id="type-filter" aria-label="Filter by transaction type"><option value="">All activity</option><option value="expense">Expenses</option><option value="income">Income</option></select></div></div></div><div class="table-wrap"><table><thead><tr><th>TRANSACTION</th><th>CATEGORY</th><th>DATE</th><th>TYPE</th><th class="amount-col">AMOUNT</th><th></th></tr></thead><tbody id="all-transactions"><tr><td colspan="6" class="table-empty">Loading your transactions…</td></tr></tbody></table></div></article>
+          <footer class="page-footer"><span>Good records make good decisions.</span><span>All amounts in PHP</span></footer>
+        </section>
+
+        <section class="page-section" id="page-budgets">
+          <div class="page-heading"><div><p class="eyebrow">PLAN WITH ROOM TO BREATHE</p><h1>Make a little <em>space.</em></h1><p class="page-subtitle">Set a monthly intention for the categories that matter to you.</p></div><button class="button button-primary" id="budget-add"><span>＋</span> Set a budget</button></div>
+          <div class="budget-note"><span>✳</span><p>Budgets aren't rules — they're gentle guideposts. Adjust them whenever life changes.</p></div>
+          <div class="budget-card-grid" id="all-budgets"></div>
+          <footer class="page-footer"><span>Small, steady choices add up.</span><span id="budget-month-label"></span></footer>
+        </section>
+
+        <section class="page-section" id="page-reports">
+          <div class="page-heading"><div><p class="eyebrow">A MOMENT TO REFLECT</p><h1>Your money, <em>in perspective.</em></h1><p class="page-subtitle">A simple summary to help you notice your habits and celebrate progress.</p></div><a class="button button-primary" href="/api/reports/export">↓ Download CSV</a></div>
+          <div class="stat-grid report-stats"><article class="stat-card"><div class="stat-top"><span class="stat-label">Income this month</span><span class="stat-icon green-icon">↙</span></div><strong class="stat-value" id="report-income">₱0.00</strong><span class="stat-foot">Total money received</span></article><article class="stat-card"><div class="stat-top"><span class="stat-label">Expenses this month</span><span class="stat-icon peach-icon">↗</span></div><strong class="stat-value" id="report-expenses">₱0.00</strong><span class="stat-foot">Total money spent</span></article><article class="stat-card"><div class="stat-top"><span class="stat-label">Left to save</span><span class="stat-icon lilac-icon">✳</span></div><strong class="stat-value" id="report-balance">₱0.00</strong><span class="stat-foot">Your monthly difference</span></article></div>
+          <article class="panel report-panel"><div class="panel-heading"><div><p class="eyebrow">A CLOSER LOOK</p><h2>Spending by category</h2></div><span class="period-label">PHP · Monthly</span></div><div id="report-categories" class="report-category-list"><p class="table-empty">Your category summary will show up here.</p></div></article>
+          <footer class="page-footer"><span>Clarity today, confidence tomorrow.</span><span>Download a CSV for your records</span></footer>
+        </section>
+
+        <section class="page-section" id="page-exchange">
+          <div class="page-heading"><div><p class="eyebrow">A LITTLE WORLDWIDE PERSPECTIVE</p><h1>Money travels <em>too.</em></h1><p class="page-subtitle">Check an indicative US dollar to Philippine peso exchange rate.</p></div></div>
+          <article class="panel exchange-card"><div class="exchange-intro"><span class="exchange-symbol">⇄</span><div><p class="eyebrow">LIVE CURRENCY CONVERTER</p><h2>One currency, two perspectives.</h2><p>Rates from Frankfurter. For reference only — not a financial quote.</p></div></div><form id="exchange-form" class="exchange-form"><label>US dollars (USD)<div class="currency-input"><span>$</span><input id="exchange-amount" type="number" min="0.01" step="0.01" value="100" required></div></label><span class="exchange-arrow">→</span><label>Philippine pesos (PHP)<div class="currency-output"><span>₱</span><strong id="exchange-result">—</strong></div></label><button class="button button-primary" type="submit">Check rate <span>→</span></button></form><p id="exchange-message" class="exchange-message" role="status">Rates are cached once a day to keep things quick.</p></article>
+          <footer class="page-footer"><span>Rates are indicative and may differ from your provider.</span><span>External API: Frankfurter · no key required</span></footer>
+        </section>
+
+        <section class="page-section" id="page-pipeline">
+          <div class="page-heading"><div><p class="eyebrow">FROM ENTRY TO INSIGHT</p><h1>Behind the <em>numbers.</em></h1><p class="page-subtitle">Every transaction is checked and cleaned before it reaches your dashboard.</p></div><span class="status-tag"><span class="live-dot"></span> Processing live</span></div>
+          <article class="panel pipeline-panel"><div class="panel-heading"><div><p class="eyebrow">TRANSACTION PIPELINE</p><h2>A careful path, every time.</h2></div></div><div class="pipeline-flow"><div class="pipeline-step"><span class="step-number">01</span><span class="step-icon">↳</span><b>Acquire</b><small>Form or CSV input</small></div><span class="pipeline-connector">→</span><div class="pipeline-step"><span class="step-number">02</span><span class="step-icon">✓</span><b>Validate</b><small>Check each field</small></div><span class="pipeline-connector">→</span><div class="pipeline-step"><span class="step-number">03</span><span class="step-icon">⌁</span><b>Clean</b><small>Trim & deduplicate</small></div><span class="pipeline-connector">→</span><div class="pipeline-step"><span class="step-number">04</span><span class="step-icon">◈</span><b>Analyze</b><small>Prepare totals</small></div><span class="pipeline-connector">→</span><div class="pipeline-step"><span class="step-number">05</span><span class="step-icon">▤</span><b>Store & serve</b><small>SQLite · dashboard</small></div></div><div class="pipeline-run-heading"><div><p class="eyebrow">YOUR RECENT RUNS</p><h2>Last pipeline activity</h2></div></div><div id="pipeline-runs" class="pipeline-runs"><p class="table-empty">Add a transaction to see its processing run.</p></div></article>
+          <div class="pipeline-footnote"><span>ⓘ</span><p>Every step records its status, input/output counts, and duration. Invalid transactions are rejected with a clear reason.</p></div>
+          <footer class="page-footer"><span>Built for transparent processing.</span><span><a href="/architecture">View system architecture →</a></span></footer>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <dialog class="app-dialog" id="transaction-dialog">
+    <form id="transaction-form" class="dialog-form">
+      <div class="dialog-heading"><div><p class="eyebrow">A NOTE FOR YOUR MONEY</p><h2 id="transaction-dialog-title">Add a transaction</h2></div><button type="button" class="icon-button dialog-close" data-close-dialog aria-label="Close">×</button></div>
+      <input type="hidden" id="transaction-id">
+      <div class="form-grid"><label class="field-full">What was it for?<input id="transaction-description" maxlength="100" placeholder="e.g. Weekly groceries" required></label><label>Amount (PHP)<input id="transaction-amount" type="number" min="0.01" max="1000000000" step="0.01" placeholder="0.00" required></label><label>Date<input id="transaction-date" type="date" required></label><label>Category<select id="transaction-category" required>{% for category in categories %}<option value="{{ category }}">{{ category }}</option>{% endfor %}</select></label><label>Type<select id="transaction-type"><option value="expense">Expense</option><option value="income">Income</option></select></label><label class="check-label field-full"><input id="transaction-recurring" type="checkbox"><span>This is a recurring transaction</span></label></div>
+      <p id="transaction-error" class="form-error" role="alert"></p><div class="dialog-actions"><button type="button" class="button button-quiet" data-close-dialog>Cancel</button><button type="submit" class="button button-primary">Save transaction <span>→</span></button></div>
+    </form>
+  </dialog>
+  <dialog class="app-dialog" id="budget-dialog">
+    <form id="budget-form" class="dialog-form"><div class="dialog-heading"><div><p class="eyebrow">A PLAN THAT FITS YOU</p><h2 id="budget-dialog-title">Set a monthly budget</h2></div><button type="button" class="icon-button dialog-close" data-close-dialog aria-label="Close">×</button></div><input type="hidden" id="budget-id"><div class="form-grid"><label class="field-full">Category<select id="budget-category" required>{% for category in categories if category != 'Income' %}<option value="{{ category }}">{{ category }}</option>{% endfor %}</select></label><label>Monthly limit (PHP)<input id="budget-amount" type="number" min="0.01" max="1000000000" step="0.01" required placeholder="0.00"></label><label>Month<input id="budget-period" type="month" required></label></div><p id="budget-error" class="form-error" role="alert"></p><div class="dialog-actions"><button type="button" class="button button-quiet" data-close-dialog>Cancel</button><button type="submit" class="button button-primary">Save budget <span>→</span></button></div></form>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script>window.DAYBOOK_CATEGORIES = {{ categories|tojson }};</script>
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>
