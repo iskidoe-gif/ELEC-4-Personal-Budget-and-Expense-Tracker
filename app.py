@@ -29,6 +29,18 @@ CATEGORIES = (
     "Income",
     "Other",
 )
+_BUDGETS_WITH_SPENDING = """SELECT b.*, COALESCE(SUM(t.amount), 0) AS spent
+    FROM budgets b LEFT JOIN transactions t
+    ON t.user_id = b.user_id AND t.category = b.category
+    AND t.type = 'expense' AND substr(t.date, 1, 7) = b.period"""
+
+
+def _validate_period(period):
+    try:
+        date.fromisoformat(period + "-01")
+    except ValueError:
+        raise ValueError("Period must be in YYYY-MM format.") from None
+    return period
 
 
 def create_app(test_config=None):
@@ -124,15 +136,11 @@ def create_app(test_config=None):
             raise ValueError("Choose a valid expense category.")
         try:
             amount = round(float(data.get("amount")), 2)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ValueError("Enter a valid budget amount.")
         if not 0 < amount <= 1_000_000_000:
             raise ValueError("Budget must be greater than zero and at most 1,000,000,000.")
-        try:
-            date.fromisoformat(period + "-01")
-        except ValueError:
-            raise ValueError("Period must be in YYYY-MM format.")
-        return {"category": category, "period": period, "amount": amount}
+        return {"category": category, "period": _validate_period(period), "amount": amount}
 
     @app.get("/")
     def index():
@@ -211,9 +219,9 @@ def create_app(test_config=None):
             return error
         period = request.args.get("period", date.today().strftime("%Y-%m"))
         try:
-            date.fromisoformat(period + "-01")
-        except ValueError:
-            return jsonify(error="Period must be in YYYY-MM format."), 400
+            _validate_period(period)
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
         rows = g.db.execute(
             """SELECT type, category, amount FROM transactions
                WHERE user_id = ? AND substr(date, 1, 7) = ?""",
@@ -352,6 +360,12 @@ def create_app(test_config=None):
         ).fetchone()
         return jsonify(transaction=dict(updated))
 
+    def budget_spending(user_id, budget_id):
+        return g.db.execute(
+            _BUDGETS_WITH_SPENDING + " WHERE b.user_id = ? AND b.id = ? GROUP BY b.id",
+            (user_id, budget_id),
+        ).fetchone()["spent"]
+
     @app.route("/api/budgets", methods=["GET", "POST"])
     def api_budgets():
         user, error = require_user()
@@ -359,13 +373,13 @@ def create_app(test_config=None):
             return error
         if request.method == "GET":
             period = request.args.get("period", date.today().strftime("%Y-%m"))
+            try:
+                _validate_period(period)
+            except ValueError as exc:
+                return jsonify(error=str(exc)), 400
             rows = g.db.execute(
-                """SELECT b.*, COALESCE(SUM(t.amount), 0) AS spent
-                   FROM budgets b LEFT JOIN transactions t
-                   ON t.user_id = b.user_id AND t.category = b.category
-                   AND t.type = 'expense' AND substr(t.date, 1, 7) = b.period
-                   WHERE b.user_id = ? AND b.period = ?
-                   GROUP BY b.id ORDER BY b.category""",
+                _BUDGETS_WITH_SPENDING
+                + " WHERE b.user_id = ? AND b.period = ? GROUP BY b.id ORDER BY b.category",
                 (user["id"], period),
             ).fetchall()
             return jsonify(budgets=[dict(row) for row in rows])
@@ -380,10 +394,11 @@ def create_app(test_config=None):
                 (user["id"], item["category"], item["period"], item["amount"]),
             )
             budget_id = cursor.fetchone()["id"]
+            spent = budget_spending(user["id"], budget_id)
             g.db.commit()
         except (sqlite3.IntegrityError, psycopg.IntegrityError):
             return jsonify(error="A budget already exists for that category and month."), 409
-        return jsonify(budget={"id": budget_id, **item, "spent": 0}), 201
+        return jsonify(budget={"id": budget_id, **item, "spent": spent}), 201
 
     @app.route("/api/budgets/<int:budget_id>", methods=["PUT", "DELETE"])
     def api_budget(budget_id):
@@ -396,7 +411,7 @@ def create_app(test_config=None):
         if existing is None:
             return jsonify(error="Budget not found."), 404
         if request.method == "DELETE":
-            g.db.execute("DELETE FROM budgets WHERE id = ?", (budget_id,))
+            g.db.execute("DELETE FROM budgets WHERE id = ? AND user_id = ?", (budget_id, user["id"]))
             g.db.commit()
             return "", 204
         try:
@@ -404,14 +419,18 @@ def create_app(test_config=None):
         except ValueError as exc:
             return jsonify(error=str(exc)), 400
         try:
-            g.db.execute(
-                "UPDATE budgets SET category = ?, period = ?, amount = ? WHERE id = ?",
-                (item["category"], item["period"], item["amount"], budget_id),
+            cursor = g.db.execute(
+                """UPDATE budgets SET category = ?, period = ?, amount = ?
+                   WHERE id = ? AND user_id = ? RETURNING id""",
+                (item["category"], item["period"], item["amount"], budget_id, user["id"]),
             )
+            if cursor.fetchone() is None:
+                return jsonify(error="Budget not found."), 404
+            spent = budget_spending(user["id"], budget_id)
             g.db.commit()
         except (sqlite3.IntegrityError, psycopg.IntegrityError):
             return jsonify(error="A budget already exists for that category and month."), 409
-        return jsonify(budget={"id": budget_id, **item})
+        return jsonify(budget={"id": budget_id, **item, "spent": spent})
 
     @app.get("/api/exchange-rate")
     def api_exchange_rate():
