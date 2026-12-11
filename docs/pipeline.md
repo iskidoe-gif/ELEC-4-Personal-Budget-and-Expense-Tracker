@@ -1,4 +1,4 @@
-# Daybook transaction pipeline
+m# Daybook transaction pipeline
 
 Every transaction created from the form or imported from CSV follows these stages. Invalid
 input stops before storage; the database records a stage status and the rejected reason.

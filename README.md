@@ -1,7 +1,7 @@
 # Daybook — Personal Budget and Expense Analyzer
 
 **CS-08** · A thoughtful, private-by-default budget tracker for students and young professionals.  
-**Live URL:** Not deployed yet; run the local Flask app using the instructions below.
+**Live URL:** https://elec-4-personal-budget-and-expense.onrender.com/
 
 ## 1. Problem, objectives and intended users
 
@@ -216,15 +216,13 @@ and screenshots should be captured after running the suite for presentation evid
 
 ## 13. Deployment
 
-**Not deployed yet.** Deploy as a Render Python web service with build command
-`pip install -r requirements.txt` and start command `gunicorn app:app`. Set a production
-`SECRET_KEY` and the PostgreSQL **Internal Database URL** as `DATABASE_URL` in the web service's
-environment. When `DATABASE_URL` is unset, the app uses the local SQLite database at
-`instance/budget_tracker.sqlite`. Render's free filesystem may not persist SQLite files, so use
-PostgreSQL for deployed data. A new PostgreSQL database starts with an empty schema; local SQLite
-records are not copied automatically. After deployment, seed synthetic records and test
-registration, login, CRUD, CSV, API and external-rate failure behavior on the live URL. Do not
-list a live URL until it has actually been deployed and verified.
+**Deployed on Render.** Live service:
+https://elec-4-personal-budget-and-expense.onrender.com/. The build command is
+`pip install -r requirements.txt` and the start command is `gunicorn app:app`. The deployed
+service uses PostgreSQL through `DATABASE_URL`; local development uses SQLite at
+`instance/budget_tracker.sqlite` when `DATABASE_URL` is unset. PostgreSQL data is separate from
+the local SQLite database. Verify registration, login, CRUD, CSV, API behavior and data persistence
+on the live service before relying on it.
 
 ## 14. AI slop vs. engineered comparison
 
