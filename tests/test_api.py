@@ -73,6 +73,9 @@ class TestBudgetApi(unittest.TestCase):
         self.assertEqual(retrieved.json["transaction"]["description"], "Lunch")
         invalid_create = self.client.post("/api/transactions", json=dict(body, amount=-1))
         self.assertEqual(invalid_create.status_code, 400)
+        self.assertIn("error", invalid_create.json)
+        transactions = self.client.get("/api/transactions").json["transactions"]
+        self.assertEqual([transaction["id"] for transaction in transactions], [identifier])
         rejected_run = self.client.get("/api/pipeline/runs").json["runs"][0]
         self.assertEqual(rejected_run["status"], "failed")
         self.assertEqual(rejected_run["stages"][0]["stage_name"], "Validate")
@@ -87,6 +90,40 @@ class TestBudgetApi(unittest.TestCase):
         missing = self.client.put("/api/transactions/999", json=body)
         self.assertEqual(deleted.status_code, 204)
         self.assertEqual(missing.status_code, 404)
+
+    def test_transactions_are_isolated_between_members(self):
+        body = {
+            "description": "Member expense",
+            "category": "Food & dining",
+            "type": "expense",
+            "amount": 120,
+            "date": "2026-12-09",
+        }
+        created = self.client.post("/api/transactions", json=body)
+        self.assertEqual(created.status_code, 201)
+        transaction = created.json["transaction"]
+        path = f"/api/transactions/{transaction['id']}"
+
+        other_member = self.app.test_client()
+        registered = other_member.post("/api/register", json={
+            "name": "Other Member",
+            "email": "other@example.test",
+            "password": "secure-test-password",
+        })
+        self.assertEqual(registered.status_code, 201)
+        self.assertEqual(other_member.get("/api/transactions").json["transactions"], [])
+
+        responses = {
+            "GET": other_member.get(path),
+            "PUT": other_member.put(path, json=dict(body, amount=240)),
+            "DELETE": other_member.delete(path),
+        }
+        for method, response in responses.items():
+            with self.subTest(method=method):
+                self.assertEqual(response.status_code, 404)
+                self.assertIn("error", response.json)
+
+        self.assertEqual(self.client.get(path).json["transaction"], transaction)
 
     def test_budget_create_duplicate_update_delete(self):
         body = {"category": "Food & dining", "period": "2026-12", "amount": 4000}
