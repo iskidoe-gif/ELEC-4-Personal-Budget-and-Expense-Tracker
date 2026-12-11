@@ -75,13 +75,13 @@ def store(records, user_id, database):
         cursor = database.execute(
             """INSERT INTO transactions
                (user_id, description, category, type, amount, date, recurring)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id""",
             (
                 user_id, record["description"], record["category"], record["type"],
                 record["amount"], record["date"], int(record["recurring"]),
             ),
         )
-        identifiers.append(cursor.lastrowid)
+        identifiers.append(cursor.fetchone()["id"])
     return identifiers
 
 
@@ -94,10 +94,11 @@ def run_pipeline(records, user_id, database):
     ]
     started = time.perf_counter()
     cursor = database.execute(
-        "INSERT INTO pipeline_runs (user_id, status, records_in) VALUES (?, 'running', ?)",
+        """INSERT INTO pipeline_runs (user_id, status, records_in)
+           VALUES (?, 'running', ?) RETURNING id""",
         (user_id, len(records) if isinstance(records, list) else 0),
     )
-    run_id = cursor.lastrowid
+    run_id = cursor.fetchone()["id"]
     current = records
     try:
         for name, stage in stages:

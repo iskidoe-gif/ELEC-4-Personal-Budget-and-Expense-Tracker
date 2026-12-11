@@ -216,13 +216,15 @@ and screenshots should be captured after running the suite for presentation evid
 
 ## 13. Deployment
 
-**Not deployed yet.** The suggested target is a Render Python web service with build command
-`pip install -r requirements.txt` and production start command `gunicorn app:app`. Set a
-production `SECRET_KEY` and persistent database path/hosted database before deployment.
-Render's free filesystem may not persist SQLite files; use a hosted database or confirm a
-persistent disk is available before relying on live sample data. After deployment, seed synthetic
-records and test registration, login, CRUD, CSV, API and external-rate failure behavior on the
-live URL. Do not list a live URL until it has actually been deployed and verified.
+**Not deployed yet.** Deploy as a Render Python web service with build command
+`pip install -r requirements.txt` and start command `gunicorn app:app`. Set a production
+`SECRET_KEY` and the PostgreSQL **Internal Database URL** as `DATABASE_URL` in the web service's
+environment. When `DATABASE_URL` is unset, the app uses the local SQLite database at
+`instance/budget_tracker.sqlite`. Render's free filesystem may not persist SQLite files, so use
+PostgreSQL for deployed data. A new PostgreSQL database starts with an empty schema; local SQLite
+records are not copied automatically. After deployment, seed synthetic records and test
+registration, login, CRUD, CSV, API and external-rate failure behavior on the live URL. Do not
+list a live URL until it has actually been deployed and verified.
 
 ## 14. AI slop vs. engineered comparison
 

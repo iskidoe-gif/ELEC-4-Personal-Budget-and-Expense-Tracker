@@ -10,6 +10,8 @@ from dotenv import load_dotenv
 from flask import Flask, g, jsonify, render_template, request, Response, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import psycopg
+from database import connect_database as open_database, initialize_database
 from pipeline.run import PipelineError, run_pipeline
 
 load_dotenv()
@@ -33,19 +35,18 @@ def create_app(test_config=None):
     app = Flask(__name__)
     app.config.from_mapping(
         SECRET_KEY=os.getenv("SECRET_KEY", "local-development-key-change-me"),
+        DATABASE_URL=os.getenv("DATABASE_URL"),
         DATABASE_PATH=os.getenv("DATABASE_PATH", str(ROOT / "instance" / "budget_tracker.sqlite")),
         TESTING=False,
     )
     if test_config:
         app.config.update(test_config)
-    Path(app.config["DATABASE_PATH"]).parent.mkdir(parents=True, exist_ok=True)
-    initialize_database(app.config["DATABASE_PATH"])
+    database_target = app.config["DATABASE_URL"] or app.config["DATABASE_PATH"]
+    initialize_database(database_target)
 
     @app.before_request
     def connect_database():
-        g.db = sqlite3.connect(app.config["DATABASE_PATH"])
-        g.db.row_factory = sqlite3.Row
-        g.db.execute("PRAGMA foreign_keys = ON")
+        g.db = open_database(database_target)
 
     @app.teardown_request
     def close_database(_error=None):
@@ -71,14 +72,14 @@ def create_app(test_config=None):
         cursor = g.db.execute(
             """INSERT INTO pipeline_runs
                (user_id, status, records_in, records_out, error_count, finished_at)
-               VALUES (?, 'failed', ?, 0, 1, CURRENT_TIMESTAMP)""",
+               VALUES (?, 'failed', ?, 0, 1, CURRENT_TIMESTAMP) RETURNING id""",
             (user_id, records_in),
         )
         g.db.execute(
             """INSERT INTO pipeline_stage_logs
                (run_id, stage_name, status, records_in, records_out, error_message)
                VALUES (?, ?, 'failed', ?, 0, ?)""",
-            (cursor.lastrowid, stage_name, records_in, message),
+            (cursor.fetchone()["id"], stage_name, records_in, message),
         )
 
     def parse_transaction(data):
@@ -170,17 +171,18 @@ def create_app(test_config=None):
             return jsonify(error="Password must be at least 8 characters."), 400
         try:
             cursor = g.db.execute(
-                "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
+                "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?) RETURNING id",
                 (name, email, generate_password_hash(password)),
             )
+            user_id = cursor.fetchone()["id"]
             g.db.commit()
-        except sqlite3.IntegrityError:
+        except (sqlite3.IntegrityError, psycopg.IntegrityError):
             return jsonify(error="An account with that email already exists."), 409
         session.clear()
-        session["user_id"] = cursor.lastrowid
+        session["user_id"] = user_id
         return jsonify(
             message="Account created.",
-            user={"id": cursor.lastrowid, "name": name, "email": email},
+            user={"id": user_id, "name": name, "email": email},
         ), 201
 
     @app.post("/api/login")
@@ -373,13 +375,15 @@ def create_app(test_config=None):
             return jsonify(error=str(exc)), 400
         try:
             cursor = g.db.execute(
-                "INSERT INTO budgets (user_id, category, period, amount) VALUES (?, ?, ?, ?)",
+                """INSERT INTO budgets (user_id, category, period, amount)
+                   VALUES (?, ?, ?, ?) RETURNING id""",
                 (user["id"], item["category"], item["period"], item["amount"]),
             )
+            budget_id = cursor.fetchone()["id"]
             g.db.commit()
-        except sqlite3.IntegrityError:
+        except (sqlite3.IntegrityError, psycopg.IntegrityError):
             return jsonify(error="A budget already exists for that category and month."), 409
-        return jsonify(budget={"id": cursor.lastrowid, **item, "spent": 0}), 201
+        return jsonify(budget={"id": budget_id, **item, "spent": 0}), 201
 
     @app.route("/api/budgets/<int:budget_id>", methods=["PUT", "DELETE"])
     def api_budget(budget_id):
@@ -405,7 +409,7 @@ def create_app(test_config=None):
                 (item["category"], item["period"], item["amount"], budget_id),
             )
             g.db.commit()
-        except sqlite3.IntegrityError:
+        except (sqlite3.IntegrityError, psycopg.IntegrityError):
             return jsonify(error="A budget already exists for that category and month."), 409
         return jsonify(budget={"id": budget_id, **item})
 
@@ -501,74 +505,6 @@ def create_app(test_config=None):
         )
 
     return app
-
-
-def initialize_database(path):
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    database = sqlite3.connect(path)
-    try:
-        database.executescript(
-            """
-            PRAGMA foreign_keys = ON;
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                email TEXT NOT NULL UNIQUE COLLATE NOCASE,
-                password_hash TEXT NOT NULL,
-                role TEXT NOT NULL DEFAULT 'member',
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            );
-            CREATE TABLE IF NOT EXISTS transactions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                description TEXT NOT NULL,
-                category TEXT NOT NULL,
-                type TEXT NOT NULL CHECK(type IN ('income', 'expense')),
-                amount REAL NOT NULL CHECK(amount > 0),
-                date TEXT NOT NULL,
-                recurring INTEGER NOT NULL DEFAULT 0,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            );
-            CREATE TABLE IF NOT EXISTS budgets (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                category TEXT NOT NULL,
-                period TEXT NOT NULL,
-                amount REAL NOT NULL CHECK(amount > 0),
-                UNIQUE(user_id, category, period)
-            );
-            CREATE TABLE IF NOT EXISTS pipeline_runs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                status TEXT NOT NULL,
-                records_in INTEGER NOT NULL,
-                records_out INTEGER NOT NULL DEFAULT 0,
-                error_count INTEGER NOT NULL DEFAULT 0,
-                started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                finished_at TEXT
-            );
-            CREATE TABLE IF NOT EXISTS pipeline_stage_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                run_id INTEGER NOT NULL REFERENCES pipeline_runs(id) ON DELETE CASCADE,
-                stage_name TEXT NOT NULL,
-                status TEXT NOT NULL,
-                records_in INTEGER NOT NULL,
-                records_out INTEGER NOT NULL,
-                error_message TEXT,
-                duration_ms REAL NOT NULL DEFAULT 0
-            );
-            CREATE TABLE IF NOT EXISTS exchange_cache (
-                base TEXT NOT NULL,
-                quote TEXT NOT NULL,
-                rate REAL NOT NULL,
-                fetched_at TEXT NOT NULL,
-                PRIMARY KEY(base, quote)
-            );
-            """
-        )
-        database.commit()
-    finally:
-        database.close()
 
 
 app = create_app()
