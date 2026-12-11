@@ -1,3 +1,4 @@
+import csv
 import io
 import sqlite3
 import tempfile
@@ -17,6 +18,7 @@ class TestBudgetApi(unittest.TestCase):
         self.app = create_app({
             "TESTING": True,
             "SECRET_KEY": "test-key",
+            "DATABASE_URL": None,
             "DATABASE_PATH": str(Path(self.temporary_directory.name) / "test.sqlite"),
         })
         self.client = self.app.test_client()
@@ -162,8 +164,113 @@ class TestBudgetApi(unittest.TestCase):
         identifier = created.json["budget"]["id"]
         updated = self.client.put(f"/api/budgets/{identifier}", json=dict(body, amount=4500))
         self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.json["budget"]["amount"], 4500)
         deleted = self.client.delete(f"/api/budgets/{identifier}")
         self.assertEqual(deleted.status_code, 204)
+        self.assertEqual(self.client.get("/api/budgets?period=2026-12").json["budgets"], [])
+
+    def test_budget_spending_matches_member_category_month_and_expense_type(self):
+        other_client = self.app.test_client()
+        self.assertEqual(other_client.post("/api/register", json={
+            "name": "Other Member", "email": "other@example.test",
+            "password": "another-test-password",
+        }).status_code, 201)
+        for client, description, category, kind, amount, day in (
+            (self.client, "December lunch", "Food & dining", "expense", 120, "2026-12-10"),
+            (self.client, "December snack", "Food & dining", "expense", 30, "2026-12-11"),
+            (self.client, "Lunch refund", "Food & dining", "income", 50, "2026-12-11"),
+            (self.client, "November lunch", "Food & dining", "expense", 80, "2026-11-30"),
+            (self.client, "December fare", "Transport", "expense", 40, "2026-12-11"),
+            (other_client, "Other member lunch", "Food & dining", "expense", 999, "2026-12-11"),
+        ):
+            response = client.post("/api/transactions", json={
+                "description": description, "category": category, "type": kind,
+                "amount": amount, "date": day,
+            })
+            self.assertEqual(response.status_code, 201, response.json)
+
+        body = {"category": "Food & dining", "period": "2026-12", "amount": 4000}
+        created = self.client.post("/api/budgets", json=body)
+        self.assertEqual(created.status_code, 201)
+        budget = created.json["budget"]
+        self.assertEqual(budget["spent"], 150)
+        url = f'/api/budgets/{budget["id"]}'
+        listed = self.client.get("/api/budgets?period=2026-12")
+        self.assertEqual(len(listed.json["budgets"]), 1)
+        self.assertEqual(listed.json["budgets"][0]["id"], budget["id"])
+        self.assertEqual(listed.json["budgets"][0]["spent"], 150)
+
+        self.assertEqual(other_client.put(url, json=body).status_code, 404)
+        self.assertEqual(other_client.delete(url).status_code, 404)
+        other_budget = other_client.post("/api/budgets", json=body)
+        self.assertEqual(other_budget.status_code, 201)
+        self.assertEqual(other_budget.json["budget"]["spent"], 999)
+
+        updated = self.client.put(url, json=dict(body, period="2026-11"))
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.json["budget"]["spent"], 80)
+
+        for client, expected in (
+            (self.client, {"December lunch", "December snack", "Lunch refund",
+                           "November lunch", "December fare"}),
+            (other_client, {"Other member lunch"}),
+        ):
+            exported = client.get("/api/reports/export")
+            self.assertEqual(exported.status_code, 200)
+            rows = list(csv.DictReader(io.StringIO(exported.get_data(as_text=True))))
+            self.assertCountEqual([row["description"] for row in rows], expected)
+
+    def test_budget_rejects_invalid_fields_and_summary_rejects_invalid_period(self):
+        body = {"category": "Food & dining", "period": "2026-12", "amount": 4000}
+        created = self.client.post("/api/budgets", json=body)
+        self.assertEqual(created.status_code, 201)
+        url = f'/api/budgets/{created.json["budget"]["id"]}'
+        original_budgets = self.client.get("/api/budgets?period=2026-12").json["budgets"]
+        for field, value in (
+            ("category", "Income"), ("category", "Unknown"), ("period", "2026-13"),
+            ("period", "2026-1"), ("amount", 0), ("amount", "bad"), ("amount", 10**400),
+        ):
+            with self.subTest(field=field, value=value):
+                invalid = dict(body, **{field: value})
+                for result in (
+                    self.client.post("/api/budgets", json=invalid),
+                    self.client.put(url, json=invalid),
+                ):
+                    self.assertEqual(result.status_code, 400)
+                    self.assertIn("error", result.json)
+        for endpoint in ("/api/budgets", "/api/summary"):
+            response = self.client.get(endpoint, query_string={"period": "2026-13"})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("error", response.json)
+        self.assertEqual(
+            self.client.get("/api/budgets?period=2026-12").json["budgets"],
+            original_budgets,
+        )
+
+    def test_monthly_summary_includes_expense_categories_and_handles_no_income(self):
+        for description, kind, category, amount, day in (
+            ("Allowance", "income", "Income", 500, "2026-12-01"),
+            ("Lunch", "expense", "Food & dining", 100, "2026-12-02"),
+            ("Fare", "expense", "Transport", 50, "2026-12-03"),
+            ("Prior fare", "expense", "Transport", 25, "2026-11-30"),
+        ):
+            response = self.client.post("/api/transactions", json={
+                "description": description, "category": category, "type": kind,
+                "amount": amount, "date": day,
+            })
+            self.assertEqual(response.status_code, 201, response.json)
+        for month, income, expenses, balance, savings, totals, count in (
+            ("2026-12", 500, 150, 350, 70, {"Food & dining": 100, "Transport": 50}, 3),
+            ("2026-11", 0, 25, -25, 0, {"Transport": 25}, 1),
+        ):
+            with self.subTest(month=month):
+                response = self.client.get("/api/summary", query_string={"period": month})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json, {
+                    "period": month, "income": income, "expenses": expenses,
+                    "balance": balance, "savings_rate": savings, "category_totals": totals,
+                    "transaction_count": count,
+                })
 
     def test_csv_import_runs_pipeline_and_rejects_invalid_row_atomically(self):
         valid_csv = b"description,category,type,amount,date,recurring\nCoffee,Food & dining,expense,95,2026-12-09,false\n"
