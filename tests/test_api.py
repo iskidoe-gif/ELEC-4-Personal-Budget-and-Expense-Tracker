@@ -1,6 +1,8 @@
 import io
+import sqlite3
 import tempfile
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -51,11 +53,74 @@ class TestBudgetApi(unittest.TestCase):
         self.assertEqual(malformed.status_code, 400)
         self.assertIn("error", malformed.json)
 
+    def test_login_establishes_session_and_rejects_invalid_credentials(self):
+        self.client.post("/api/logout")
+        malformed = self.client.post("/api/login", json=["not", "an", "object"])
+        invalid = self.client.post("/api/login", json={
+            "email": "member@example.test",
+            "password": "incorrect-password",
+        })
+        signed_in = self.client.post("/api/login", json={
+            "email": "MEMBER@example.test",
+            "password": "secure-test-password",
+        })
+
+        self.assertEqual(malformed.status_code, 400)
+        self.assertEqual(invalid.status_code, 401)
+        self.assertEqual(signed_in.status_code, 200)
+        self.assertEqual(signed_in.json["user"]["name"], "Sample Member")
+        self.assertNotIn("password_hash", signed_in.json["user"])
+        self.assertTrue(self.client.get("/api/session").json["authenticated"])
+
+        self.client.post("/api/logout")
+        self.assertFalse(self.client.get("/api/session").json["authenticated"])
+
     def test_private_api_requires_sign_in(self):
         self.client.post("/api/logout")
         response = self.client.get("/api/transactions")
         self.assertEqual(response.status_code, 401)
         self.assertIn("error", response.json)
+
+    def test_member_data_is_isolated_across_transactions_budgets_and_reports(self):
+        period = date.today().strftime("%Y-%m")
+        transaction = self.client.post("/api/transactions", json={
+            "description": "Private test expense",
+            "category": "Food & dining",
+            "type": "expense",
+            "amount": 25,
+            "date": date.today().isoformat(),
+        })
+        budget = self.client.post("/api/budgets", json={
+            "category": "Food & dining",
+            "period": period,
+            "amount": 300,
+        })
+        self.assertEqual(transaction.status_code, 201)
+        self.assertEqual(budget.status_code, 201)
+
+        other_client = self.app.test_client()
+        registered = other_client.post("/api/register", json={
+            "name": "Other Test Member",
+            "email": "other-member@example.test",
+            "password": "another-secure-password",
+        })
+        self.assertEqual(registered.status_code, 201)
+        transaction_id = transaction.json["transaction"]["id"]
+
+        self.assertEqual(other_client.get("/api/transactions").json["transactions"], [])
+        self.assertEqual(
+            other_client.get(f"/api/transactions/{transaction_id}").status_code, 404
+        )
+        self.assertEqual(
+            other_client.get(f"/api/budgets?period={period}").json["budgets"], []
+        )
+        self.assertEqual(
+            other_client.get(f"/api/summary?period={period}").json["expenses"], 0
+        )
+        self.assertNotIn(
+            "Private test expense",
+            other_client.get("/api/reports/export").get_data(as_text=True),
+        )
 
     def test_transaction_create_update_delete_and_summary(self):
         body = {
@@ -142,6 +207,26 @@ class TestBudgetApi(unittest.TestCase):
         result = self.client.get("/api/exchange-rate?amount=10")
         self.assertEqual(result.status_code, 503)
         self.assertIn("error", result.json)
+
+    @patch("app.requests.get", side_effect=requests.Timeout)
+    def test_exchange_service_uses_saved_rate_when_refresh_fails(self, _request_get):
+        yesterday = (date.today() - timedelta(days=1)).isoformat()
+        database = sqlite3.connect(self.app.config["DATABASE_PATH"])
+        database.execute(
+            """INSERT INTO exchange_cache (base, quote, rate, fetched_at)
+               VALUES ('USD', 'PHP', ?, ?)""",
+            (58.5, yesterday),
+        )
+        database.commit()
+        database.close()
+
+        result = self.client.get("/api/exchange-rate?amount=2")
+
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json["rate"], 58.5)
+        self.assertEqual(result.json["converted"], 117)
+        self.assertTrue(result.json["cached"])
+        self.assertIn("last saved rate", result.json["notice"])
 
     def test_export_and_pipeline_history(self):
         created = self.client.post("/api/transactions", json={
