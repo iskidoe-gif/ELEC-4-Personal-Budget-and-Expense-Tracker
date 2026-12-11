@@ -123,6 +123,71 @@ class TestBudgetApi(unittest.TestCase):
         transactions = self.client.get("/api/transactions").json["transactions"]
         self.assertEqual(len(transactions), 1)
 
+    def test_csv_import_accepts_exactly_500_records_at_one_megabyte_boundary(self):
+        header = "description,category,type,amount,date,recurring,padding\n"
+        row_template = "Boundary {index},Food & dining,expense,{amount},2026-12-09,false,"
+        rows = [
+            row_template.format(index=index, amount=index + 0.01)
+            for index in range(499)
+        ]
+        rows.append("Boundary 499,Food & dining,expense,499.01,2026-12-09,false,")
+        csv_text = header + "\n".join(rows) + "\n"
+        padding_length = 1_000_000 - len(csv_text.encode("utf-8"))
+        self.assertGreaterEqual(padding_length, 0)
+        padding_per_row, padding_remainder = divmod(padding_length, len(rows))
+        padded_rows = [
+            row + (" " * padding_per_row)
+            for row in rows
+        ]
+        padded_rows[-1] += " " * padding_remainder
+        exact_csv = (header + "\n".join(padded_rows) + "\n").encode("utf-8")
+        self.assertEqual(len(exact_csv), 1_000_000)
+
+        response = self.client.post(
+            "/api/transactions/import",
+            data={"file": (io.BytesIO(exact_csv), "boundary.csv")},
+            content_type="multipart/form-data",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json["imported"], 500)
+        self.assertEqual(len(self.client.get("/api/transactions").json["transactions"]), 500)
+
+    def test_csv_import_rejects_more_than_500_records_atomically(self):
+        lines = ["description,category,type,amount,date,recurring"]
+        lines.extend(
+            f"Boundary {index},Food & dining,expense,{index + 1},2026-12-09,false"
+            for index in range(501)
+        )
+        oversized_csv = ("\n".join(lines) + "\n").encode("utf-8")
+
+        response = self.client.post(
+            "/api/transactions/import",
+            data={"file": (io.BytesIO(oversized_csv), "too-many.csv")},
+            content_type="multipart/form-data",
+        )
+
+        self.assertEqual(response.status_code, 413)
+        self.assertIn("at most 500", response.json["error"])
+        self.assertEqual(self.client.get("/api/transactions").json["transactions"], [])
+
+    def test_csv_import_rejects_content_over_one_megabyte(self):
+        csv_text = (
+            b"description,category,type,amount,date\n"
+            + b"Boundary,Food & dining,expense,1,2026-12-09,"
+            + (b"x" * 1_000_000)
+        )
+
+        response = self.client.post(
+            "/api/transactions/import",
+            data={"file": (io.BytesIO(csv_text), "oversized.csv")},
+            content_type="multipart/form-data",
+        )
+
+        self.assertEqual(response.status_code, 413)
+        self.assertIn("smaller than 1 MB", response.json["error"])
+        self.assertEqual(self.client.get("/api/transactions").json["transactions"], [])
+
     @patch("app.requests.get")
     def test_exchange_service_fetches_and_caches_rate(self, request_get):
         response = Mock()
