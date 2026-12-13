@@ -2,6 +2,9 @@ m# Daybook transaction pipeline
 
 Every transaction created from the form or imported from CSV follows these stages. Invalid
 input stops before storage; the database records a stage status and the rejected reason.
+Scheduled recurring occurrences are generated from their saved transaction when a signed-in user
+next makes an API request; they are idempotent and do not create duplicate dates if a request is
+retried.
 
 ```mermaid
 flowchart LR

@@ -1,4 +1,7 @@
+import sqlite3
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import ANY, Mock, patch
 
 from database import PostgresConnection, connect_database, initialize_database
@@ -46,6 +49,54 @@ class TestPostgresConnection(unittest.TestCase):
         self.assertTrue(any("REFERENCES users(id)" in sql for sql in statements))
         connection.commit.assert_called_once()
         connection.close.assert_called_once()
+
+
+class TestSQLiteMigration(unittest.TestCase):
+    def test_existing_transactions_table_gets_recurrence_columns(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "existing.sqlite"
+            connection = sqlite3.connect(path)
+            connection.execute(
+                """CREATE TABLE transactions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    description TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    type TEXT NOT NULL,
+                    amount REAL NOT NULL,
+                    date TEXT NOT NULL,
+                    recurring INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )"""
+            )
+            connection.execute(
+                """INSERT INTO transactions
+                   (user_id, description, category, type, amount, date)
+                   VALUES (1, 'Rent', 'Housing', 'expense', 1000, '2026-12-01')"""
+            )
+            connection.commit()
+            connection.close()
+
+            initialize_database(str(path))
+
+            connection = sqlite3.connect(path)
+            columns = {
+                row[1] for row in connection.execute("PRAGMA table_info(transactions)")
+            }
+            transaction = connection.execute(
+                "SELECT recurrence_frequency, recurrence_next_date, recurrence_parent_id "
+                "FROM transactions"
+            ).fetchone()
+            indexes = {
+                row[1] for row in connection.execute("PRAGMA index_list(transactions)")
+            }
+            connection.close()
+
+            self.assertTrue({
+                "recurrence_frequency", "recurrence_next_date", "recurrence_parent_id",
+            }.issubset(columns))
+            self.assertEqual(transaction, (None, None, None))
+            self.assertIn("transactions_recurrence_occurrence", indexes)
 
 
 if __name__ == "__main__":

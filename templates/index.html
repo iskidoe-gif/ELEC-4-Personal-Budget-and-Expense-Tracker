@@ -3,8 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f7f2">
+  <meta name="theme-color" id="theme-color-meta" content="#f5f7f2">
   <title>Daybook — Personal Budget & Expense Analyzer</title>
+  <script>
+    (() => {
+      let savedTheme = null;
+      try {
+        savedTheme = localStorage.getItem("daybook-theme");
+      } catch (error) {
+        console.warn("Theme preference could not be read.", error);
+      }
+      const theme = savedTheme === "light" || savedTheme === "dark"
+        ? savedTheme
+        : window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -12,6 +26,10 @@
 </head>
 <body>
   <div class="auth-screen" id="auth-screen">
+    <button class="icon-button theme-toggle auth-theme-toggle" type="button" data-theme-toggle
+      aria-label="Switch to dark mode" aria-pressed="false" title="Switch to dark mode">
+      <span aria-hidden="true">☾</span>
+    </button>
     <div class="auth-card">
       <a class="brand brand-auth" href="#"><span class="brand-mark">d.</span><span>daybook<span class="brand-period">.</span></span></a>
       <p class="eyebrow">YOUR MONEY, IN FOCUS</p>
@@ -59,7 +77,7 @@
       <header class="topbar">
         <button id="menu-button" class="icon-button menu-button" aria-label="Open navigation">☰</button>
         <div class="breadcrumbs"><span>Workspace</span><span class="crumb-slash">/</span><b id="page-breadcrumb">Overview</b></div>
-        <div class="topbar-actions"><span class="month-pill"><span class="live-dot"></span><span id="current-month">This month</span></span><button class="button button-primary top-add" id="top-add-button"><span>＋</span> Add transaction</button></div>
+        <div class="topbar-actions"><span class="month-pill"><span class="live-dot"></span><span id="current-month">This month</span></span><button class="icon-button theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark mode" aria-pressed="false" title="Switch to dark mode"><span aria-hidden="true">☾</span></button><button class="button button-primary top-add" id="top-add-button"><span>＋</span> Add transaction</button></div>
       </header>
 
       <div class="content" id="page-content">
@@ -131,7 +149,7 @@
     <form id="transaction-form" class="dialog-form">
       <div class="dialog-heading"><div><p class="eyebrow">A NOTE FOR YOUR MONEY</p><h2 id="transaction-dialog-title">Add a transaction</h2></div><button type="button" class="icon-button dialog-close" data-close-dialog aria-label="Close">×</button></div>
       <input type="hidden" id="transaction-id">
-      <div class="form-grid"><label class="field-full">What was it for?<input id="transaction-description" maxlength="100" placeholder="e.g. Weekly groceries" required></label><label>Amount (PHP)<input id="transaction-amount" type="number" min="0.01" max="1000000000" step="0.01" placeholder="0.00" required></label><label>Date<input id="transaction-date" type="date" required></label><label>Category<select id="transaction-category" required>{% for category in categories %}<option value="{{ category }}">{{ category }}</option>{% endfor %}</select></label><label>Type<select id="transaction-type"><option value="expense">Expense</option><option value="income">Income</option></select></label><label class="check-label field-full"><input id="transaction-recurring" type="checkbox"><span>This is a recurring transaction</span></label></div>
+      <div class="form-grid"><label class="field-full">What was it for?<input id="transaction-description" maxlength="100" placeholder="e.g. Weekly groceries" required></label><label>Amount (PHP)<input id="transaction-amount" type="number" min="0.01" max="1000000000" step="0.01" placeholder="0.00" required></label><label>Date<input id="transaction-date" type="date" required></label><label>Category<select id="transaction-category" required>{% for category in categories %}<option value="{{ category }}">{{ category }}</option>{% endfor %}</select></label><label>Type<select id="transaction-type"><option value="expense">Expense</option><option value="income">Income</option></select></label><label class="check-label field-full"><input id="transaction-recurring" type="checkbox"><span>Repeat this transaction automatically</span></label><label id="recurrence-frequency-field" class="field-full hidden">Repeat every<select id="transaction-frequency"><option value="weekly">Week</option><option value="monthly">Month</option><option value="quarterly">3 months</option><option value="yearly">Year</option></select><small>Due entries are added automatically when you next use Daybook.</small></label></div>
       <p id="transaction-error" class="form-error" role="alert"></p><div class="dialog-actions"><button type="button" class="button button-quiet" data-close-dialog>Cancel</button><button type="submit" class="button button-primary">Save transaction <span>→</span></button></div>
     </form>
   </dialog>

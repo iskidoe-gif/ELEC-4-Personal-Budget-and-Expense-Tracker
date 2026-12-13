@@ -9,7 +9,45 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from app import create_app
+from app import _advance_recurrence, _first_recurrence_after, create_app
+
+
+class TestRecurrenceDateMath(unittest.TestCase):
+    def test_recurrence_intervals_and_short_months(self):
+        self.assertEqual(
+            _advance_recurrence(date(2026, 12, 1), "weekly"),
+            date(2026, 12, 8),
+        )
+        self.assertEqual(
+            _advance_recurrence(date(2025, 1, 31), "monthly"),
+            date(2025, 2, 28),
+        )
+        self.assertEqual(
+            _advance_recurrence(
+                date(2025, 2, 28), "monthly", date(2025, 1, 31)
+            ),
+            date(2025, 3, 31),
+        )
+        self.assertEqual(
+            _advance_recurrence(date(2025, 1, 31), "quarterly"),
+            date(2025, 4, 30),
+        )
+        self.assertEqual(
+            _advance_recurrence(date(2024, 2, 29), "yearly"),
+            date(2025, 2, 28),
+        )
+        self.assertEqual(
+            _advance_recurrence(
+                date(2025, 2, 28), "yearly", date(2024, 2, 29)
+            ),
+            date(2026, 2, 28),
+        )
+        self.assertEqual(
+            _first_recurrence_after(
+                date(2025, 1, 31), "monthly", date(2025, 3, 1)
+            ),
+            date(2025, 3, 31),
+        )
 
 
 class TestBudgetApi(unittest.TestCase):
@@ -157,6 +195,68 @@ class TestBudgetApi(unittest.TestCase):
         missing = self.client.put("/api/transactions/999", json=body)
         self.assertEqual(deleted.status_code, 204)
         self.assertEqual(missing.status_code, 404)
+
+    def test_due_recurring_transactions_are_caught_up_once(self):
+        today = date.today()
+        start = today - timedelta(days=14)
+        created = self.client.post("/api/transactions", json={
+            "description": "Weekly allowance",
+            "category": "Income",
+            "type": "income",
+            "amount": 500,
+            "date": start.isoformat(),
+            "recurring": True,
+            "recurrence_frequency": "weekly",
+        })
+        self.assertEqual(created.status_code, 201, created.json)
+        self.assertEqual(created.json["transaction"]["recurrence_frequency"], "weekly")
+
+        first_read = self.client.get("/api/transactions").json["transactions"]
+        second_read = self.client.get("/api/transactions").json["transactions"]
+        expected_dates = {
+            start.isoformat(),
+            (start + timedelta(days=7)).isoformat(),
+            today.isoformat(),
+        }
+        self.assertEqual(len(first_read), 3)
+        self.assertEqual(len(second_read), 3)
+        self.assertEqual({row["date"] for row in first_read}, expected_dates)
+        generated = [row for row in first_read if row["recurrence_parent_id"] is not None]
+        self.assertEqual(len(generated), 2)
+        self.assertTrue(all(row["recurring"] for row in generated))
+
+    def test_recurring_transaction_rejects_unknown_frequency(self):
+        response = self.client.post("/api/transactions", json={
+            "description": "Bad schedule",
+            "category": "Housing",
+            "type": "expense",
+            "amount": 100,
+            "date": date.today().isoformat(),
+            "recurring": True,
+            "recurrence_frequency": "daily",
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("schedule", response.json["error"])
+
+    def test_recurring_schedule_can_be_stopped_by_updating_its_source(self):
+        body = {
+            "description": "Monthly rent",
+            "category": "Housing",
+            "type": "expense",
+            "amount": 1000,
+            "date": date.today().isoformat(),
+            "recurring": True,
+            "recurrence_frequency": "monthly",
+        }
+        created = self.client.post("/api/transactions", json=body)
+        transaction_id = created.json["transaction"]["id"]
+        stopped = self.client.put(
+            f"/api/transactions/{transaction_id}",
+            json=dict(body, recurring=False, recurrence_frequency=None),
+        )
+        self.assertEqual(stopped.status_code, 200)
+        self.assertIsNone(stopped.json["transaction"]["recurrence_frequency"])
+        self.assertIsNone(stopped.json["transaction"]["recurrence_next_date"])
 
     def test_transactions_are_isolated_between_members(self):
         body = {
@@ -331,6 +431,21 @@ class TestBudgetApi(unittest.TestCase):
         self.assertEqual(runs[0]["stages"][0]["stage_name"], "Validate")
         transactions = self.client.get("/api/transactions").json["transactions"]
         self.assertEqual(len(transactions), 1)
+
+    def test_csv_import_stores_recurring_schedule(self):
+        csv_content = (
+            "description,category,type,amount,date,recurring,recurrence_frequency\n"
+            f"Monthly rent,Housing,expense,1000,{date.today().isoformat()},true,monthly\n"
+        ).encode()
+        response = self.client.post(
+            "/api/transactions/import",
+            data={"file": (io.BytesIO(csv_content), "recurring.csv")},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 201, response.json)
+        transaction = self.client.get("/api/transactions").json["transactions"][0]
+        self.assertEqual(transaction["recurrence_frequency"], "monthly")
+        self.assertIsNotNone(transaction["recurrence_next_date"])
 
     def test_csv_import_accepts_exactly_500_records_at_one_megabyte_boundary(self):
         header = "description,category,type,amount,date,recurring,padding\n"

@@ -71,6 +71,9 @@ def initialize_database(target):
                 amount REAL NOT NULL CHECK(amount > 0),
                 date TEXT NOT NULL,
                 recurring INTEGER NOT NULL DEFAULT 0,
+                recurrence_frequency TEXT,
+                recurrence_next_date TEXT,
+                recurrence_parent_id {integer_type},
                 created_at {timestamp_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
             CREATE TABLE IF NOT EXISTS budgets (
@@ -112,6 +115,34 @@ def initialize_database(target):
         for statement in schema.split(";"):
             if statement.strip():
                 database.execute(statement)
+        if is_postgres:
+            database.execute(
+                "ALTER TABLE transactions ADD COLUMN IF NOT EXISTS recurrence_frequency TEXT"
+            )
+            database.execute(
+                "ALTER TABLE transactions ADD COLUMN IF NOT EXISTS recurrence_next_date TEXT"
+            )
+            database.execute(
+                f"ALTER TABLE transactions ADD COLUMN IF NOT EXISTS recurrence_parent_id {integer_type}"
+            )
+        else:
+            columns = {
+                row["name"]
+                for row in database.execute("PRAGMA table_info(transactions)").fetchall()
+            }
+            for name, column_type in (
+                ("recurrence_frequency", "TEXT"),
+                ("recurrence_next_date", "TEXT"),
+                ("recurrence_parent_id", integer_type),
+            ):
+                if name not in columns:
+                    database.execute(
+                        f"ALTER TABLE transactions ADD COLUMN {name} {column_type}"
+                    )
+        database.execute(
+            """CREATE UNIQUE INDEX IF NOT EXISTS transactions_recurrence_occurrence
+               ON transactions (recurrence_parent_id, date)"""
+        )
         database.commit()
     finally:
         database.close()

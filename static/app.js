@@ -10,6 +10,9 @@
   let authMode = "login";
   let transactions = [];
   let toastTimer;
+  let latestCategoryTotals = {};
+  let hasSavedTheme = false;
+  const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
 
   const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -40,6 +43,52 @@
     toast.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toast.classList.remove("show"), 3200);
+  }
+
+  function readSavedTheme() {
+    try {
+      const theme = window.localStorage.getItem("daybook-theme");
+      return theme === "light" || theme === "dark" ? theme : null;
+    } catch (error) {
+      console.warn("Theme preference could not be read.", error);
+      return null;
+    }
+  }
+
+  function applyTheme(theme) {
+    const isDark = theme === "dark";
+    document.documentElement.dataset.theme = theme;
+    $$("[data-theme-toggle]").forEach((button) => {
+      const label = isDark ? "Switch to light mode" : "Switch to dark mode";
+      button.setAttribute("aria-label", label);
+      button.setAttribute("title", label);
+      button.setAttribute("aria-pressed", String(isDark));
+      button.innerHTML = `<span aria-hidden="true">${isDark ? "☀" : "☾"}</span>`;
+    });
+    $("#theme-color-meta").content = isDark ? "#111914" : "#f5f7f2";
+    drawChart(latestCategoryTotals);
+  }
+
+  function initializeTheme() {
+    const savedTheme = readSavedTheme();
+    hasSavedTheme = Boolean(savedTheme);
+    applyTheme(savedTheme || (systemTheme.matches ? "dark" : "light"));
+
+    $$("[data-theme-toggle]").forEach((button) => button.addEventListener("click", () => {
+      const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      hasSavedTheme = true;
+      applyTheme(theme);
+      try {
+        window.localStorage.setItem("daybook-theme", theme);
+      } catch (error) {
+        console.warn("Theme preference could not be saved.", error);
+        notify("Theme changed, but your preference could not be saved.", true);
+      }
+    }));
+
+    systemTheme.addEventListener("change", (event) => {
+      if (!hasSavedTheme) applyTheme(event.matches ? "dark" : "light");
+    });
   }
 
   async function loadSession() {
@@ -98,6 +147,7 @@
   }
 
   function drawChart(categoryTotals) {
+    latestCategoryTotals = categoryTotals;
     const canvas = $("#spending-chart");
     const bounds = canvas.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
@@ -114,7 +164,8 @@
     const total = entries.reduce((sum, [, amount]) => sum + amount, 0);
     context.lineWidth = 19;
     context.lineCap = "round";
-    context.strokeStyle = "#edf1eb";
+    context.strokeStyle = document.documentElement.dataset.theme === "dark"
+      ? "#34443a" : "#edf1eb";
     context.beginPath();
     context.arc(centerX, centerY, radius, 0, Math.PI * 2);
     context.stroke();
@@ -142,7 +193,10 @@
       <button class="row-action" data-edit-transaction="${item.id}" aria-label="Edit ${escapeHtml(item.description)}" title="Edit">✎</button>
       <button class="row-action delete" data-delete-transaction="${item.id}" aria-label="Delete ${escapeHtml(item.description)}" title="Delete">×</button>
     </div></td>` : "";
-    return `<tr><td><span class="transaction-name"><span class="transaction-symbol ${item.type}">${symbol}</span>${escapeHtml(item.description)}${item.recurring ? " ↻" : ""}</span></td>
+    const recurringLabel = item.recurrence_frequency
+      ? ` ↻ ${escapeHtml(item.recurrence_frequency)}`
+      : item.recurring ? " ↻" : "";
+    return `<tr><td><span class="transaction-name"><span class="transaction-symbol ${item.type}">${symbol}</span>${escapeHtml(item.description)}${recurringLabel}</span></td>
       <td class="transaction-category">${escapeHtml(item.category)}</td><td>${prettyDate(item.date)}</td>
       <td><span class="type-tag ${item.type}">${escapeHtml(item.type)}</span></td>
       <td class="amount-col">${item.type === "expense" ? "−" : "+"}${money(item.amount)}</td>${actions}</tr>`;
@@ -252,6 +306,17 @@
     $("#transaction-category").value = item ? item.category : "Food & dining";
     $("#transaction-type").value = item ? item.type : "expense";
     $("#transaction-recurring").checked = item ? Boolean(item.recurring) : false;
+    const generatedOccurrence = Boolean(item && item.recurrence_parent_id);
+    $("#transaction-recurring").disabled = generatedOccurrence;
+    $("#transaction-recurring").title = generatedOccurrence
+      ? "This entry was created by its recurring schedule." : "";
+    $("#transaction-frequency").value = item?.recurrence_frequency || "monthly";
+    const hasSchedule = Boolean(item && item.recurrence_frequency);
+    $("#recurrence-frequency-field").classList.toggle(
+      "hidden", !$("#transaction-recurring").checked || (!hasSchedule && Boolean(item)),
+    );
+    $("#transaction-frequency").required = $("#recurrence-frequency-field").classList.contains("hidden")
+      ? false : $("#transaction-recurring").checked;
     transactionDialog.showModal();
   }
 
@@ -307,6 +372,9 @@
       category: $("#transaction-category").value,
       type: $("#transaction-type").value,
       recurring: $("#transaction-recurring").checked,
+      recurrence_frequency: $("#transaction-recurring").checked
+        && !$("#recurrence-frequency-field").classList.contains("hidden")
+        ? $("#transaction-frequency").value : null,
     };
     try {
       await api(id ? `/api/transactions/${id}` : "/api/transactions", {
@@ -318,6 +386,12 @@
     } catch (error) {
       $("#transaction-error").textContent = error.message;
     }
+  });
+
+  $("#transaction-recurring").addEventListener("change", (event) => {
+    const enabled = event.target.checked;
+    $("#recurrence-frequency-field").classList.toggle("hidden", !enabled);
+    $("#transaction-frequency").required = enabled;
   });
 
   $("#budget-form").addEventListener("submit", async (event) => {
@@ -434,5 +508,6 @@
     }
   });
 
+  initializeTheme();
   loadSession();
 })();

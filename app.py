@@ -1,8 +1,9 @@
+import calendar
 import csv
 import io
 import os
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import requests
@@ -33,6 +34,65 @@ _BUDGETS_WITH_SPENDING = """SELECT b.*, COALESCE(SUM(t.amount), 0) AS spent
     FROM budgets b LEFT JOIN transactions t
     ON t.user_id = b.user_id AND t.category = b.category
     AND t.type = 'expense' AND substr(t.date, 1, 7) = b.period"""
+RECURRENCE_FREQUENCIES = ("weekly", "monthly", "quarterly", "yearly")
+
+
+def _advance_recurrence(current_date, frequency, anchor_date=None):
+    if frequency == "weekly":
+        return current_date + timedelta(days=7)
+    months = {"monthly": 1, "quarterly": 3, "yearly": 12}[frequency]
+    month_index = current_date.year * 12 + current_date.month - 1 + months
+    year, month = divmod(month_index, 12)
+    month += 1
+    day = min((anchor_date or current_date).day, calendar.monthrange(year, month)[1])
+    return date(year, month, day)
+
+
+def _first_recurrence_after(anchor_date, frequency, after_date):
+    occurrence_date = _advance_recurrence(anchor_date, frequency, anchor_date)
+    while occurrence_date <= after_date:
+        occurrence_date = _advance_recurrence(
+            occurrence_date, frequency, anchor_date
+        )
+    return occurrence_date
+
+
+def _process_due_recurring_transactions(database, user_id, today=None):
+    current_date = today or date.today()
+    schedules = database.execute(
+        """SELECT * FROM transactions
+           WHERE user_id = ? AND recurring = 1
+             AND recurrence_frequency IS NOT NULL
+             AND recurrence_next_date <= ?
+           ORDER BY id""",
+        (user_id, current_date.isoformat()),
+    ).fetchall()
+    for schedule in schedules:
+        anchor_date = date.fromisoformat(schedule["date"])
+        occurrence_date = date.fromisoformat(schedule["recurrence_next_date"])
+        while occurrence_date <= current_date:
+            database.execute(
+                """INSERT INTO transactions
+                   (user_id, description, category, type, amount, date, recurring,
+                    recurrence_parent_id)
+                   VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+                   ON CONFLICT (recurrence_parent_id, date) DO NOTHING""",
+                (
+                    user_id, schedule["description"], schedule["category"],
+                    schedule["type"], schedule["amount"], occurrence_date.isoformat(),
+                    schedule["id"],
+                ),
+            )
+            occurrence_date = _advance_recurrence(
+                occurrence_date, schedule["recurrence_frequency"], anchor_date
+            )
+        database.execute(
+            """UPDATE transactions SET recurrence_next_date = ?
+               WHERE id = ? AND user_id = ?""",
+            (occurrence_date.isoformat(), schedule["id"], user_id),
+        )
+    if schedules:
+        database.commit()
 
 
 def _validate_period(period):
@@ -78,6 +138,7 @@ def create_app(test_config=None):
         user = current_user()
         if user is None:
             return None, (jsonify(error="Please sign in to continue."), 401)
+        _process_due_recurring_transactions(g.db, user["id"])
         return user, None
 
     def log_pipeline_rejection(user_id, message, stage_name="Validate", records_in=1):
@@ -118,6 +179,11 @@ def create_app(test_config=None):
             date.fromisoformat(raw_date)
         except ValueError:
             raise ValueError("Enter a valid transaction date.")
+        recurrence_frequency = str(data.get("recurrence_frequency") or "").strip().lower()
+        if recurrence_frequency and recurrence_frequency not in RECURRENCE_FREQUENCIES:
+            raise ValueError("Choose a valid recurrence schedule.")
+        if recurrence_frequency and not data.get("recurring", False):
+            raise ValueError("Enable recurring transactions to choose a schedule.")
         return {
             "description": description,
             "category": category,
@@ -125,6 +191,7 @@ def create_app(test_config=None):
             "amount": amount,
             "date": raw_date,
             "recurring": bool(data.get("recurring", False)),
+            "recurrence_frequency": recurrence_frequency or None,
         }
 
     def parse_budget(data):
@@ -268,6 +335,21 @@ def create_app(test_config=None):
             return jsonify(error=str(exc)), 400
         try:
             transaction_id = run_pipeline([transaction], user["id"], g.db)[0]
+            next_date = (
+                _advance_recurrence(
+                    date.fromisoformat(transaction["date"]),
+                    transaction["recurrence_frequency"],
+                    date.fromisoformat(transaction["date"]),
+                ).isoformat()
+                if transaction["recurrence_frequency"]
+                else None
+            )
+            g.db.execute(
+                """UPDATE transactions
+                   SET recurrence_frequency = ?, recurrence_next_date = ?
+                   WHERE id = ? AND user_id = ?""",
+                (transaction["recurrence_frequency"], next_date, transaction_id, user["id"]),
+            )
             g.db.commit()
         except PipelineError as exc:
             g.db.commit()
@@ -315,6 +397,22 @@ def create_app(test_config=None):
             if len(records) > 500:
                 return jsonify(error="A CSV import can contain at most 500 records."), 413
             identifiers = run_pipeline(records, user["id"], g.db)
+            for identifier, record in zip(identifiers, records):
+                if record["recurrence_frequency"]:
+                    anchor_date = date.fromisoformat(record["date"])
+                    g.db.execute(
+                        """UPDATE transactions
+                           SET recurrence_frequency = ?, recurrence_next_date = ?
+                           WHERE id = ? AND user_id = ?""",
+                        (
+                            record["recurrence_frequency"],
+                            _advance_recurrence(
+                                anchor_date, record["recurrence_frequency"], anchor_date
+                            ).isoformat(),
+                            identifier,
+                            user["id"],
+                        ),
+                    )
             g.db.commit()
         except (UnicodeDecodeError, csv.Error, ValueError) as exc:
             log_pipeline_rejection(user["id"], str(exc), records_in=max(record_count, 1))
@@ -346,12 +444,34 @@ def create_app(test_config=None):
             item = parse_transaction(request.get_json(silent=True))
         except ValueError as exc:
             return jsonify(error=str(exc)), 400
+        if existing["recurrence_parent_id"] is not None and item["recurrence_frequency"]:
+            return jsonify(
+                error="Generated occurrences inherit their schedule; edit the original transaction."
+            ), 400
+        next_date = None
+        if item["recurrence_frequency"]:
+            if (
+                item["recurrence_frequency"] == existing["recurrence_frequency"]
+                and item["date"] == existing["date"]
+                and existing["recurrence_next_date"]
+            ):
+                next_date = existing["recurrence_next_date"]
+            else:
+                next_date = _first_recurrence_after(
+                    date.fromisoformat(item["date"]),
+                    item["recurrence_frequency"],
+                    date.today(),
+                ).isoformat()
         g.db.execute(
             """UPDATE transactions SET description = ?, category = ?, type = ?,
-               amount = ?, date = ?, recurring = ? WHERE id = ? AND user_id = ?""",
+               amount = ?, date = ?, recurring = ?, recurrence_frequency = ?,
+               recurrence_next_date = ?
+               WHERE id = ? AND user_id = ?""",
             (
                 item["description"], item["category"], item["type"], item["amount"],
-                item["date"], int(item["recurring"]), transaction_id, user["id"],
+                item["date"], int(item["recurring"]), item["recurrence_frequency"],
+                next_date,
+                transaction_id, user["id"],
             ),
         )
         g.db.commit()

@@ -24,11 +24,15 @@ account sees only its own records. This is an educational budgeting tool, not fi
 
 - **Overview:** monthly income, expenses, available balance, savings rate, category chart,
   budget progress and recent activity.
-- **Transactions:** create, update and delete income or expense records; mark recurring items;
+- **Transactions:** create, update and delete income or expense records; schedule recurring
+  transactions weekly, monthly, quarterly or yearly, with due entries generated on the next
+  signed-in app request;
   filter by type; import CSV and export reports.
 - **Budgets:** create, edit and delete category limits for a month, with an at-a-glance progress
   indicator.
 - **Reports:** current-month totals and category breakdown.
+- **Appearance:** light and dark themes follow the device preference by default; a manual choice
+  is saved in the browser.
 - **Currency exchange:** USD-to-PHP conversion using Frankfurter, daily cache and friendly
   offline behavior.
 - **Pipeline and architecture:** processing run history in the app and a responsive
@@ -127,10 +131,10 @@ session cookie. `DELETE` success returns `204 No Content`.
 | GET | `/api/categories` | List transaction categories | — | `{"categories":[...]}` | Public |
 | GET | `/api/summary?period=YYYY-MM` | Monthly totals and category expenses | Optional period | `{"income":...,"expenses":...,"balance":...}` | Member |
 | GET | `/api/transactions` | List own transactions | — | `{"transactions":[...]}` | Member |
-| POST | `/api/transactions` | Add a transaction | Description, category, type, positive amount, ISO date, recurring | `201 {"transaction":{...}}` | Member |
+| POST | `/api/transactions` | Add a transaction | Description, category, type, positive amount, ISO date, optional `recurring_frequency` (`weekly`, `monthly`, `quarterly`, `yearly`) with `recurring: true` | `201 {"transaction":{...}}` | Member |
 | PUT | `/api/transactions/:id` | Update a transaction | Same fields as create | `{"transaction":{...}}` | Member |
 | DELETE | `/api/transactions/:id` | Delete a transaction | — | `204` | Member |
-| POST | `/api/transactions/import` | Import CSV | Multipart `file`; required columns: description, category, type, amount, date | `201 {"imported":1,...}` | Member |
+| POST | `/api/transactions/import` | Import CSV | Multipart `file`; required columns: description, category, type, amount, date; optional `recurring` and `recurrence_frequency` columns | `201 {"imported":1,...}` | Member |
 | GET | `/api/budgets?period=YYYY-MM` | List own budgets and spending | Optional period | `{"budgets":[...]}` | Member |
 | POST | `/api/budgets` | Create a monthly limit | Category, month, positive amount | `201 {"budget":{...}}` | Member |
 | PUT | `/api/budgets/:id` | Update a monthly limit | Same fields as create | `{"budget":{...}}` | Member |
@@ -182,6 +186,10 @@ by Git. Never publish real secrets or commit `.env`.
 
 Tables: `users` (hashed passwords and role), `transactions` (income/expenses), `budgets`
 (category and month limit), `pipeline_runs`, `pipeline_stage_logs`, and `exchange_cache`.
+Recurring schedules are stored on their original transaction; due occurrences are generated
+when the signed-in user next makes an API request, including catch-up after missed dates. Monthly,
+quarterly, and yearly schedules preserve the original day where possible and clamp to the final
+day of shorter months (for example, the 31st becomes the 28th or 30th).
 Foreign keys cascade when a member is deleted; application queries scope data by the
 authenticated user ID and SQL values use placeholders.
 
