@@ -229,9 +229,6 @@ input:focus, select:focus { border-color: #83a98b !important; box-shadow: 0 0 0 
 .privacy-dot { width: 6px; height: 6px; }
 .auth-visual { position: relative; min-height: 100vh; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #eff5ed; }
 .auth-visual:before { content: ""; position: absolute; inset: 7%; border: 1px solid rgba(86,125,93,.13); border-radius: 50% 50% 44% 56% / 46% 41% 59% 54%; transform: rotate(-13deg); }
-.visual-orbit { position: absolute; width: 59vw; height: 59vw; max-width: 700px; max-height: 700px; border: 1px solid rgba(86,125,93,.1); border-radius: 50%; }
-.orbit-one { transform: translate(17%, -15%); }
-.orbit-two { width: 48vw; height: 48vw; transform: translate(-12%, 17%); }
 .visual-note { z-index: 1; padding: 38px; text-align: center; }
 .note-label { display: block; margin-bottom: 18px; color: #82a188; font-size: 9px; font-weight: 700; letter-spacing: 1.6px; }
 .visual-note strong { display: block; color: #385e43; font-size: clamp(39px, 5vw, 67px); line-height: 1.08; letter-spacing: -3px; }
