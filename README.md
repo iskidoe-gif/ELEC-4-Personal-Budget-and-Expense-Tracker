@@ -107,14 +107,14 @@ Details and input/output notes are in [docs/pipeline.md](docs/pipeline.md).
 | Sets and duplicate detection | `pipeline/run.py`: `clean` tracks normalized transaction fingerprints in a set. |
 | Exceptions | `pipeline/run.py`: custom `PipelineError`; `app.py`: API routes convert validation and upstream failures to consistent JSON errors. |
 | File input/output | `app.py`: `api_import_transactions` reads CSV uploads; `api_report_export` writes a CSV response. |
-| Recursion | Not used: transaction and budget collections are flat, so recursion would add complexity without a real domain need. |
+| Recursion | `app.py`: `_summarize_transaction_rows` recursively splits monthly transactions into bounded chunks and combines income, expense and category totals. |
 | OOP, constructors, access modifiers | Not yet used in the domain layer; the current small model is represented by SQLite rows and dictionaries. |
 | Inheritance and polymorphism | Not yet used; pipeline stages are explicit functions rather than a class hierarchy. |
 | Git and GitHub | This repository. Add each group member as a collaborator and make commits using their own GitHub identity. |
 
-The recursion, OOP and inheritance/polymorphism topics are remaining course requirements; the
-initial implementation prioritizes real budget workflows over adding artificial examples. Add
-these to the working domain where they make sense before claiming full syllabus coverage.
+OOP and inheritance/polymorphism remain course requirements; the initial implementation
+prioritizes real budget workflows over adding artificial examples. Add these to the working
+domain where they make sense before claiming full syllabus coverage.
 
 ## 7. RESTful API
 

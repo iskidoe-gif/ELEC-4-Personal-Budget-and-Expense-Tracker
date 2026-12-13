@@ -9,7 +9,30 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from app import _advance_recurrence, _first_recurrence_after, create_app
+from app import (
+    _advance_recurrence,
+    _first_recurrence_after,
+    _summarize_transaction_rows,
+    create_app,
+)
+
+
+class TestRecursiveTransactionSummary(unittest.TestCase):
+    def test_summary_combines_many_transaction_chunks(self):
+        rows = (
+            [{"type": "expense", "category": "Food & dining", "amount": 1} for _ in range(130)]
+            + [{"type": "income", "category": "Income", "amount": 5} for _ in range(70)]
+            + [{"type": "expense", "category": "Transport", "amount": 2} for _ in range(3)]
+        )
+
+        summary = _summarize_transaction_rows(rows)
+
+        self.assertEqual(summary, {
+            "income": 350,
+            "expenses": 136,
+            "category_totals": {"Food & dining": 130, "Transport": 6},
+            "transaction_count": 203,
+        })
 
 
 class TestRecurrenceDateMath(unittest.TestCase):

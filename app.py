@@ -37,6 +37,42 @@ _BUDGETS_WITH_SPENDING = """SELECT b.*, COALESCE(SUM(t.amount), 0) AS spent
 RECURRENCE_FREQUENCIES = ("weekly", "monthly", "quarterly", "yearly")
 
 
+def _summarize_transaction_rows(rows):
+    def summarize_range(start, end):
+        totals = {
+            "income": 0,
+            "expenses": 0,
+            "category_totals": {},
+            "transaction_count": 0,
+        }
+        if end - start <= 64:
+            for row in rows[start:end]:
+                totals["transaction_count"] += 1
+                if row["type"] == "income":
+                    totals["income"] += row["amount"]
+                elif row["type"] == "expense":
+                    totals["expenses"] += row["amount"]
+                    category = row["category"]
+                    totals["category_totals"][category] = (
+                        totals["category_totals"].get(category, 0) + row["amount"]
+                    )
+            return totals
+
+        midpoint = (start + end) // 2
+        left = summarize_range(start, midpoint)
+        right = summarize_range(midpoint, end)
+        left["income"] += right["income"]
+        left["expenses"] += right["expenses"]
+        left["transaction_count"] += right["transaction_count"]
+        for category, amount in right["category_totals"].items():
+            left["category_totals"][category] = (
+                left["category_totals"].get(category, 0) + amount
+            )
+        return left
+
+    return summarize_range(0, len(rows))
+
+
 def _advance_recurrence(current_date, frequency, anchor_date=None):
     if frequency == "weekly":
         return current_date + timedelta(days=7)
@@ -294,22 +330,17 @@ def create_app(test_config=None):
                WHERE user_id = ? AND substr(date, 1, 7) = ?""",
             (user["id"], period),
         ).fetchall()
-        income = sum(row["amount"] for row in rows if row["type"] == "income")
-        expenses = sum(row["amount"] for row in rows if row["type"] == "expense")
-        category_totals = {}
-        for row in rows:
-            if row["type"] == "expense":
-                category_totals[row["category"]] = (
-                    category_totals.get(row["category"], 0) + row["amount"]
-                )
+        totals = _summarize_transaction_rows(rows)
+        income = totals["income"]
+        expenses = totals["expenses"]
         return jsonify(
             period=period,
             income=round(income, 2),
             expenses=round(expenses, 2),
             balance=round(income - expenses, 2),
             savings_rate=round((income - expenses) / income * 100, 1) if income else 0,
-            category_totals=category_totals,
-            transaction_count=len(rows),
+            category_totals=totals["category_totals"],
+            transaction_count=totals["transaction_count"],
         )
 
     @app.get("/api/categories")
