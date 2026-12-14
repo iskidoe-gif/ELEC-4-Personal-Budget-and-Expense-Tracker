@@ -673,6 +673,7 @@ def create_app(test_config=None):
             if [str(value).strip().casefold() for value in values] != [
                 header.casefold() for header in headers
             ]:
+                values[-1] = "Yes" if values[-1] else "No"
                 writer.writerow(values)
         return Response(
             output.getvalue(),

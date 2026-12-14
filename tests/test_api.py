@@ -588,6 +588,7 @@ class TestBudgetApi(unittest.TestCase):
         self.assertIn("text/csv", export.content_type)
         rows = list(csv.DictReader(io.StringIO(export.get_data(as_text=True))))
         self.assertEqual([row["description"] for row in rows], ["Allowance"])
+        self.assertEqual(rows[0]["recurring"], "No")
         self.assertEqual(history.status_code, 200)
         self.assertEqual(history.json["runs"][0]["status"], "done")
 
@@ -599,7 +600,7 @@ class TestBudgetApi(unittest.TestCase):
             "category": "Income",
             "description": "Allowance",
             "amount": 500,
-            "recurring": 0,
+            "recurring": 1,
         }
 
         class DictRowDatabase:
@@ -624,6 +625,7 @@ class TestBudgetApi(unittest.TestCase):
         rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
         self.assertEqual(response.status_code, 200)
         self.assertEqual([row["description"] for row in rows], ["Allowance"])
+        self.assertEqual(rows[0]["recurring"], "Yes")
 
     def test_report_export_omits_duplicate_header_records(self):
         user = self.client.get("/api/session").json["user"]
