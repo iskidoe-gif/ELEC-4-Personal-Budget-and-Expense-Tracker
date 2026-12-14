@@ -391,7 +391,10 @@ class TestBudgetApi(unittest.TestCase):
             exported = client.get("/api/reports/export")
             self.assertEqual(exported.status_code, 200)
             rows = list(csv.DictReader(io.StringIO(exported.get_data(as_text=True))))
-            self.assertCountEqual([row["description"] for row in rows], expected)
+            self.assertCountEqual(
+                [row["description"] for row in rows if row["date"] not in ("", "SUMMARY")],
+                expected,
+            )
 
     def test_budget_rejects_invalid_fields_and_summary_rejects_invalid_period(self):
         body = {"category": "Food & dining", "period": "2026-12", "amount": 4000}
@@ -446,7 +449,11 @@ class TestBudgetApi(unittest.TestCase):
                 })
 
     def test_csv_import_runs_pipeline_and_rejects_invalid_row_atomically(self):
-        valid_csv = b"description,category,type,amount,date,recurring\nCoffee,Food & dining,expense,95,2026-12-09,false\n"
+        valid_csv = (
+            b"date,type,category,description,amount,recurring\n"
+            b"2026-12-09,expense,Food & dining,Coffee,95,false\n"
+            b"SUMMARY,,,,,\n,,,Income,95.00,\n"
+        )
         response = self.client.post(
             "/api/transactions/import",
             data={"file": (io.BytesIO(valid_csv), "transactions.csv")},
@@ -589,25 +596,42 @@ class TestBudgetApi(unittest.TestCase):
         self.assertIn("last saved rate", result.json["notice"])
 
     def test_export_and_pipeline_history(self):
+        today = date.today().isoformat()
         created = self.client.post("/api/transactions", json={
             "description": "Allowance", "category": "Income", "type": "income",
-            "amount": 500, "date": "2026-12-09",
+            "amount": 500, "date": today,
         })
         self.assertEqual(created.status_code, 201)
+        expense = self.client.post("/api/transactions", json={
+            "description": "Lunch", "category": "Food & dining", "type": "expense",
+            "amount": 125, "date": today,
+        })
+        self.assertEqual(expense.status_code, 201)
         export = self.client.get("/api/reports/export")
         history = self.client.get("/api/pipeline/runs")
         self.assertEqual(export.status_code, 200)
         self.assertIn("text/csv", export.content_type)
-        rows = list(csv.DictReader(io.StringIO(export.get_data(as_text=True))))
-        self.assertEqual([row["description"] for row in rows], ["Allowance"])
-        self.assertEqual(rows[0]["recurring"], "No")
+        content = export.get_data(as_text=True)
+        rows = list(csv.DictReader(io.StringIO(content)))
+        transaction_rows = [row for row in rows if row["date"] not in ("", "SUMMARY")]
+        self.assertCountEqual([row["description"] for row in transaction_rows], ["Allowance", "Lunch"])
+        self.assertEqual(
+            {row["description"]: row["recurring"] for row in transaction_rows},
+            {"Allowance": "No", "Lunch": "No"},
+        )
+        summary = {
+            row[3]: row[4]
+            for row in csv.reader(io.StringIO(content))
+            if len(row) >= 5 and row[3] in ("Income", "Expenses", "Available Balance")
+        }
+        self.assertEqual(summary, {"Income": "500.00", "Expenses": "125.00", "Available Balance": "375.00"})
         self.assertEqual(history.status_code, 200)
         self.assertEqual(history.json["runs"][0]["status"], "done")
 
     def test_report_export_reads_postgres_dict_rows_by_column_name(self):
         open_database = app_module.open_database
         exported_row = {
-            "date": "2026-12-09",
+            "date": date.today().isoformat(),
             "type": "income",
             "category": "Income",
             "description": "Allowance",
@@ -636,8 +660,15 @@ class TestBudgetApi(unittest.TestCase):
 
         rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
         self.assertEqual(response.status_code, 200)
-        self.assertEqual([row["description"] for row in rows], ["Allowance"])
-        self.assertEqual(rows[0]["recurring"], "Yes")
+        transaction_rows = [row for row in rows if row["date"] not in ("", "SUMMARY")]
+        self.assertEqual([row["description"] for row in transaction_rows], ["Allowance"])
+        self.assertEqual(transaction_rows[0]["recurring"], "Yes")
+        summary = {
+            row[3]: row[4]
+            for row in csv.reader(io.StringIO(response.get_data(as_text=True)))
+            if len(row) >= 5 and row[3] in ("Income", "Expenses", "Available Balance")
+        }
+        self.assertEqual(summary, {"Income": "500.00", "Expenses": "0.00", "Available Balance": "500.00"})
 
     def test_report_export_omits_duplicate_header_records(self):
         user = self.client.get("/api/session").json["user"]
@@ -655,7 +686,11 @@ class TestBudgetApi(unittest.TestCase):
         response = self.client.get("/api/reports/export")
         rows = list(csv.reader(io.StringIO(response.get_data(as_text=True))))
 
-        self.assertEqual(rows, [["date", "type", "category", "description", "amount", "recurring"]])
+        self.assertEqual(rows[0], ["date", "type", "category", "description", "amount", "recurring"])
+        self.assertEqual(
+            {row[3]: row[4] for row in rows if len(row) >= 5 and row[3] in ("Income", "Expenses", "Available Balance")},
+            {"Income": "0.00", "Expenses": "0.00", "Available Balance": "0.00"},
+        )
 
 
 if __name__ == "__main__":

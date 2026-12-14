@@ -424,6 +424,8 @@ def create_app(test_config=None):
             for row_number, raw in enumerate(reader, start=2):
                 record_count += 1
                 normalized = {key.strip().lower(): value for key, value in raw.items() if key}
+                if str(normalized.get("date") or "").strip().casefold() == "summary":
+                    break
                 try:
                     normalized["amount"] = float(normalized.get("amount", ""))
                     normalized["recurring"] = str(normalized.get("recurring", "")).strip().lower() in (
@@ -677,6 +679,9 @@ def create_app(test_config=None):
         writer = csv.writer(output)
         headers = ["date", "type", "category", "description", "amount", "recurring"]
         writer.writerow(headers)
+        period = date.today().strftime("%Y-%m")
+        income = 0.0
+        expenses = 0.0
         for row in rows:
             values = [row[column] for column in headers]
             if [str(value).strip().casefold() for value in values] != [
@@ -684,6 +689,16 @@ def create_app(test_config=None):
             ]:
                 values[-1] = "Yes" if values[-1] else "No"
                 writer.writerow(values)
+                if str(values[0]).startswith(period):
+                    if values[1] == "income":
+                        income += float(values[4])
+                    elif values[1] == "expense":
+                        expenses += float(values[4])
+        writer.writerow([])
+        writer.writerow(["SUMMARY", "", "", f"Monthly Summary ({period})", "", ""])
+        writer.writerow(["", "", "", "Income", f"{income:.2f}", ""])
+        writer.writerow(["", "", "", "Expenses", f"{expenses:.2f}", ""])
+        writer.writerow(["", "", "", "Available Balance", f"{income - expenses:.2f}", ""])
         return Response(
             output.getvalue(),
             mimetype="text/csv",
