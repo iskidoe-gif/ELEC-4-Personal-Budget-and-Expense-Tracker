@@ -588,6 +588,24 @@ class TestBudgetApi(unittest.TestCase):
         self.assertEqual(history.status_code, 200)
         self.assertEqual(history.json["runs"][0]["status"], "done")
 
+    def test_report_export_omits_duplicate_header_records(self):
+        user = self.client.get("/api/session").json["user"]
+        database = sqlite3.connect(self.app.config["DATABASE_PATH"])
+        database.execute("PRAGMA ignore_check_constraints = ON")
+        database.execute(
+            """INSERT INTO transactions
+               (user_id, description, category, type, amount, date, recurring)
+               VALUES (?, 'description', 'category', 'type', 'amount', 'date', 'recurring')""",
+            (user["id"],),
+        )
+        database.commit()
+        database.close()
+
+        response = self.client.get("/api/reports/export")
+        rows = list(csv.reader(io.StringIO(response.get_data(as_text=True))))
+
+        self.assertEqual(rows, [["date", "type", "category", "description", "amount", "recurring"]])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -666,8 +666,13 @@ def create_app(test_config=None):
         ).fetchall()
         output = io.StringIO()
         writer = csv.writer(output)
-        writer.writerow(["date", "type", "category", "description", "amount", "recurring"])
-        writer.writerows([tuple(row) for row in rows])
+        headers = ["date", "type", "category", "description", "amount", "recurring"]
+        writer.writerow(headers)
+        writer.writerows(
+            row for row in rows
+            if [str(value).strip().casefold() for value in row]
+            != [header.casefold() for header in headers]
+        )
         return Response(
             output.getvalue(),
             mimetype="text/csv",
