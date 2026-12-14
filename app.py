@@ -256,6 +256,15 @@ def create_app(test_config=None):
             mimetype="text/html",
         )
 
+    @app.get("/engineering-comparison")
+    def engineering_comparison():
+        return Response(
+            (ROOT / "docs" / "ai-slop-vs-engineered-daybook.html").read_text(
+                encoding="utf-8"
+            ),
+            mimetype="text/html",
+        )
+
     @app.get("/api/session")
     def api_session():
         user = current_user()

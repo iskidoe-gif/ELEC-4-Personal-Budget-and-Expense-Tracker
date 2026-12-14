@@ -96,6 +96,16 @@ class TestBudgetApi(unittest.TestCase):
             "password": "secure-test-password",
         })
 
+    def test_engineering_comparison_is_a_separate_page(self):
+        architecture = self.client.get("/architecture")
+        comparison = self.client.get("/engineering-comparison")
+
+        self.assertEqual(architecture.status_code, 200)
+        self.assertNotIn("AI slop", architecture.get_data(as_text=True))
+        self.assertEqual(comparison.status_code, 200)
+        self.assertIn("AI slop", comparison.get_data(as_text=True))
+        self.assertIn("Engineered Daybook", comparison.get_data(as_text=True))
+
     def test_registration_hashes_password_and_returns_created(self):
         response = self.client.post("/api/register", json={
             "name": "New Member", "email": "new@example.test", "password": "long-enough-password",

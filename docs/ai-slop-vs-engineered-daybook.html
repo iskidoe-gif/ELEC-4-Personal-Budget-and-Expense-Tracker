@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7f2">
+  <title>AI Slop vs Engineered Daybook</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --paper: #f5f7f2;
+      --surface: #fff;
+      --ink: #263d35;
+      --muted: #7d8b82;
+      --line: #e4ebe3;
+      --green: #326b52;
+      --soft: #edf5ef;
+      --amber: #f5f0df;
+      --amber-ink: #8c6936;
+      font-family: "DM Sans", system-ui, sans-serif;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #17241d;
+        --surface: #202f26;
+        --ink: #e7eee8;
+        --muted: #a0afa4;
+        --line: #34473a;
+        --green: #9bc9a6;
+        --soft: #26382c;
+        --amber: #393625;
+        --amber-ink: #e0c58f;
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.65 "DM Sans", system-ui, sans-serif; }
+    a { color: var(--green); }
+    .wrap { width: min(1120px, calc(100% - 38px)); margin: auto; }
+    .hero { padding: 46px 0 25px; border-bottom: 1px solid var(--line); }
+    .eyebrow { margin: 0 0 8px; color: var(--green); font-size: 10px; font-weight: 800; letter-spacing: 1.5px; }
+    h1 { margin: 0; font: 700 clamp(30px, 5vw, 48px)/1.1 "Manrope", system-ui, sans-serif; letter-spacing: -1.6px; }
+    h1 em { color: var(--green); font-style: normal; }
+    .lede { max-width: 780px; color: var(--muted); }
+    main { padding: 27px 0 48px; }
+    .comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .panel { --accent: var(--green); --tint: var(--soft); padding: 19px; border: 1px solid var(--line); border-top: 4px solid var(--accent); border-radius: 13px; background: var(--surface); }
+    .panel.anti-pattern { --accent: var(--amber-ink); --tint: var(--amber); }
+    .panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    h2 { margin: 0; font: 700 19px "Manrope", system-ui, sans-serif; letter-spacing: -.4px; }
+    .badge { flex: 0 0 auto; padding: 4px 8px; border-radius: 20px; background: var(--tint); color: var(--accent); font-size: 9px; font-weight: 800; }
+    .panel-intro { min-height: 42px; margin: 8px 0 16px; color: var(--muted); font-size: 11px; }
+    .flow { display: grid; gap: 6px; }
+    .node { padding: 11px 12px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; background: var(--paper); }
+    .node b, .node small { display: block; }
+    .node b { font-size: 11px; }
+    .node small { margin-top: 2px; color: var(--muted); font-size: 10px; }
+    .arrow { color: var(--accent); font-size: 13px; line-height: 1; text-align: center; }
+    .outcome { margin: 15px 0 0; padding: 12px; border-radius: 8px; background: var(--tint); font-size: 11px; }
+    .checkpoints { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 17px; }
+    .checkpoints article { padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+    .checkpoints b { display: block; font-size: 11px; }
+    .checkpoints p { margin: 5px 0 0; color: var(--muted); font-size: 10px; }
+    .note { margin-top: 16px; padding: 13px 15px; border-left: 3px solid var(--green); border-radius: 5px; background: var(--soft); color: var(--muted); font-size: 11px; }
+    .footer { padding: 18px 0 30px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10px; text-align: center; }
+    @media (max-width: 720px) {
+      .wrap { width: min(100% - 24px, 1120px); }
+      .hero { padding-top: 30px; }
+      .comparison { grid-template-columns: 1fr; }
+      .panel-intro { min-height: 0; }
+      .checkpoints { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <p class="eyebrow">CS-08 · DEFENSE VISUAL</p>
+      <h1>AI slop <em>vs</em> engineered Daybook</h1>
+      <p class="lede">A system-flow comparison: a fragile, unverified shortcut beside the real Daybook transaction path. The point is not whether AI was used; it is whether the result was validated, tested, and made dependable.</p>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="comparison">
+      <section class="panel anti-pattern" aria-labelledby="shortcut-heading">
+        <div class="panel-heading">
+          <h2 id="shortcut-heading">Unengineered shortcut</h2>
+          <span class="badge">Illustrative anti-pattern</span>
+        </div>
+        <p class="panel-intro">A hypothetical flow that prioritizes a quick happy-path demo over correctness and recovery.</p>
+        <div class="flow" aria-label="Illustrative fragile application flow">
+          <div class="node"><b>Quick UI / CSV input</b><small>Looks complete in a happy-path demo</small></div>
+          <span class="arrow" aria-hidden="true">↓</span>
+          <div class="node"><b>Raw payload → direct write</b><small>No field validation or user ownership check</small></div>
+          <span class="arrow" aria-hidden="true">↓</span>
+          <div class="node"><b>Unclear failure / hidden data issue</b><small>No stage logs or actionable error</small></div>
+          <span class="arrow" aria-hidden="true">↓</span>
+          <div class="node"><b>Screenshot says “done”</b><small>No regression test protects the workflow</small></div>
+        </div>
+        <p class="outcome">A polished screen alone does not prove that records are valid, private, or exportable.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="daybook-heading">
+        <div class="panel-heading">
+          <h2 id="daybook-heading">Engineered Daybook</h2>
+          <span class="badge">Implemented flow</span>
+        </div>
+        <p class="panel-intro">A defined path from authenticated input to persisted records, observable processing, and tested user-facing output.</p>
+        <div class="flow" aria-label="Daybook transaction processing flow">
+          <div class="node"><b>Signed-in member → form or CSV</b><small>Authenticated request and explicit input format</small></div>
+          <span class="arrow" aria-hidden="true">↓</span>
+          <div class="node"><b>Flask validation + user-scoped access</b><small>Checks types, amounts, dates, categories, and ownership</small></div>
+          <span class="arrow" aria-hidden="true">↓</span>
+          <div class="node"><b>Acquire → Validate → Clean → Analyze</b><small>Reject invalid rows; normalize and deduplicate valid records</small></div>
+          <span class="arrow" aria-hidden="true">↓</span>
+          <div class="node"><b>Parameterized Store + stage logs</b><small>Records persist with processing status and errors</small></div>
+          <span class="arrow" aria-hidden="true">↓</span>
+          <div class="node"><b>API → dashboard, budgets, reports, CSV</b><small>Automated tests cover validation, isolation, and export behavior</small></div>
+        </div>
+        <p class="outcome">Each step has a defined responsibility, and important behavior is checked by tests instead of assumed.</p>
+      </section>
+    </div>
+
+    <div class="checkpoints" aria-label="Engineering checkpoints">
+      <article><b>Validation</b><p>Reject bad values before they become saved transactions.</p></article>
+      <article><b>Data boundaries</b><p>Scope account records to the signed-in member.</p></article>
+      <article><b>Observability</b><p>Record pipeline stages and show clear failures.</p></article>
+      <article><b>Regression tests</b><p>Protect critical API and export behavior from breaking.</p></article>
+    </div>
+
+    <p class="note"><strong>Defense takeaway:</strong> AI can assist with implementation, but engineering comes from deliberate design, verification, tests, and owning failures. The left column is an illustrative anti-pattern, not a claim about a specific AI tool.</p>
+  </main>
+  <footer class="footer"><a href="/">Back to Daybook</a> · <a href="/architecture">View system architecture</a></footer>
+</body>
+</html>

@@ -65,6 +65,10 @@ See [docs/architecture.html](docs/architecture.html), also available from the ap
 stores password hashes, per-user budget data, transaction records, pipeline logs and the cached
 USD/PHP rate.
 
+The separate defense comparison page is available at
+[docs/ai-slop-vs-engineered-daybook.html](docs/ai-slop-vs-engineered-daybook.html) and
+`/engineering-comparison`.
+
 ```mermaid
 flowchart TB
   U[Students and young professionals] -->|HTTPS / HTML| F[Flask pages and vanilla JavaScript]
