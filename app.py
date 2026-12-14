@@ -668,11 +668,12 @@ def create_app(test_config=None):
         writer = csv.writer(output)
         headers = ["date", "type", "category", "description", "amount", "recurring"]
         writer.writerow(headers)
-        writer.writerows(
-            row for row in rows
-            if [str(value).strip().casefold() for value in row]
-            != [header.casefold() for header in headers]
-        )
+        for row in rows:
+            values = [row[column] for column in headers]
+            if [str(value).strip().casefold() for value in values] != [
+                header.casefold() for header in headers
+            ]:
+                writer.writerow(values)
         return Response(
             output.getvalue(),
             mimetype="text/csv",

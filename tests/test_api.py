@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 
 import requests
 
+import app as app_module
 from app import (
     _advance_recurrence,
     _first_recurrence_after,
@@ -585,8 +586,44 @@ class TestBudgetApi(unittest.TestCase):
         history = self.client.get("/api/pipeline/runs")
         self.assertEqual(export.status_code, 200)
         self.assertIn("text/csv", export.content_type)
+        rows = list(csv.DictReader(io.StringIO(export.get_data(as_text=True))))
+        self.assertEqual([row["description"] for row in rows], ["Allowance"])
         self.assertEqual(history.status_code, 200)
         self.assertEqual(history.json["runs"][0]["status"], "done")
+
+    def test_report_export_reads_postgres_dict_rows_by_column_name(self):
+        open_database = app_module.open_database
+        exported_row = {
+            "date": "2026-12-09",
+            "type": "income",
+            "category": "Income",
+            "description": "Allowance",
+            "amount": 500,
+            "recurring": 0,
+        }
+
+        class DictRowDatabase:
+            def __init__(self, database):
+                self.database = database
+
+            def execute(self, query, parameters=()):
+                if "SELECT date, type, category, description, amount, recurring" in query:
+                    return Mock(fetchall=lambda: [exported_row])
+                return self.database.execute(query, parameters)
+
+            def close(self):
+                self.database.close()
+
+        with patch.object(
+            app_module,
+            "open_database",
+            side_effect=lambda target: DictRowDatabase(open_database(target)),
+        ):
+            response = self.client.get("/api/reports/export")
+
+        rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([row["description"] for row in rows], ["Allowance"])
 
     def test_report_export_omits_duplicate_header_records(self):
         user = self.client.get("/api/session").json["user"]
