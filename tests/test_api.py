@@ -97,9 +97,11 @@ class TestBudgetApi(unittest.TestCase):
         })
 
     def test_engineering_comparison_is_a_separate_page(self):
+        home = self.client.get("/")
         architecture = self.client.get("/architecture")
         comparison = self.client.get("/engineering-comparison")
 
+        self.assertIn('href="/engineering-comparison"', home.get_data(as_text=True))
         self.assertEqual(architecture.status_code, 200)
         self.assertNotIn("AI slop", architecture.get_data(as_text=True))
         self.assertEqual(comparison.status_code, 200)
