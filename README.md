@@ -33,7 +33,7 @@ account sees only its own records. This is an educational budgeting tool, not fi
 - **Reports:** current-month totals and category breakdown.
 - **Financial planning:** yearly, monthly, and daily projections with editable saved plans.
 - **Excel exports:** transaction reports with real date cells, readable date formats, filters and column widths.
-- **Planning assistant:** backend-proxied optional OpenAI chatbot with manual fallback and no exposed API key.
+- **Planning assistant:** backend-proxied optional Gemini chatbot with manual fallback and no exposed API key.
 - **Appearance:** light and dark themes follow the device preference by default; a manual choice
   is saved in the browser.
 - **Currency exchange:** USD-to-PHP conversion using Frankfurter, daily cache and friendly
@@ -185,9 +185,9 @@ command below. The first visit lets a new user create a personal account.
 | `SECRET_KEY` | Flask session signing; set a unique random value for deployment. | `replace-with-a-random-secret` |
 | `DATABASE_PATH` | SQLite file location. | `instance/budget_tracker.sqlite` |
 | `DEMO_PASSWORD` | Optional password used by the local sample-data seed script. Never use a real account password. | Blank; enter a demo-only value when prompted. |
-| `OPENAI_API_KEY` | Optional OpenAI API key for Financial Planning chatbot suggestions. Leave blank for manual-only mode. | `sk-...` |
-| `OPENAI_MODEL` | Optional chatbot model. | `gpt-4o-mini` |
-| `OPENAI_TIMEOUT_SECONDS` | Optional chatbot timeout in seconds. | `15` |
+| `GEMINI_API_KEY` | Optional Gemini API key for Financial Planning chatbot suggestions. Leave blank for manual-only mode. | `server only` |
+| `GEMINI_MODEL` | Optional chatbot model. | `gemini-3.1-flash-lite` |
+| `GEMINI_TIMEOUT_SECONDS` | Optional chatbot timeout in seconds. | `15` |
 
 See [.env.example](.env.example). Copy it to `.env` for local configuration; `.env` is ignored
 by Git. Never publish real secrets or commit `.env`.
@@ -291,3 +291,19 @@ Before presentation, verify the deployed URL, complete the live new-user workflo
 before/after comparison screenshots, and confirm every group member can explain the pipeline,
 API, database, external API and deployment. This repository is a local working starting point;
 deployment and group-specific evidence still need to be completed.
+
+## Financial planning and verification
+
+Choose a period in Financial planning. Empty income and variable expense fields use that period’s recorded totals. Enter zero to exclude history. If you separate fixed costs or upcoming bills, enter only the remaining variable expenses to avoid counting costs twice. The available budget defaults to expected income and can include other available funds.
+
+The server subtracts savings and the emergency reserve from budget to calculate the spending limit, then deducts fixed costs, upcoming obligations and variable expenses to calculate the signed remainder. Annual limits split across twelve months down to the centavo. Monthly and daily category estimates follow recorded spending proportions, falling back to Other. Open a plan, change inputs, generate again and select Update plan. Reset starts a separate plan. Existing plans keep their original snapshots until regenerated and saved. Startup adds a details column without resetting records.
+
+### Optional assistant
+
+Create a key in [Google AI Studio](https://aistudio.google.com/apikey) for a project on the free tier. Leave billing disabled to avoid paid usage. Put `GEMINI_API_KEY` in the ignored local `.env` or server secrets and restart Flask. Leave the key empty for manual planning. Never put it in JavaScript, screenshots or commits. Try Financial planning → Monthly budget advice with a fictional example.
+
+The default [Gemini 3.1 Flash-Lite](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite) offers free input and output within [project quotas](https://aistudio.google.com/rate-limit). DAYBOOK also limits each user to ten requests per minute per process with a default 15-second timeout. Quota failures leave manual planning available.
+
+Check [Gemini terms](https://ai.google.dev/gemini-api/terms) before enabling. Use only for eligible adult developer projects in supported regions. Keep disabled for audiences likely to include minors. Free-tier inputs and outputs may be reviewed and used for product improvement. Never enter sensitive or identifying data. The server attaches only the planning type, budget availability and rounded percentages. It calculates the suggested peso target locally and discards unaffordable percentages. Apply changes the draft. Save persists the accepted amount without chat history.
+
+Run `python -m unittest discover` and `node --check static/app.js`. Flask serves the static files directly. Local verification used SQLite, Edge at 360, 768 and 1440 pixels, and Excel with synthetic September and leap-day transactions. Chat success, invalid replies, quota and timeout paths use mocks. A live response requires a configured key.

@@ -10,7 +10,9 @@ from unittest.mock import Mock, patch
 import requests
 from openpyxl import load_workbook
 
-import app as app_module
+# Module import creates the default Flask app. Never initialize a configured remote database here.
+with patch.dict("os.environ", DATABASE_URL="", DATABASE_PATH=":memory:"):
+    import app as app_module
 from app import (
     _advance_recurrence,
     _first_recurrence_after,
@@ -152,6 +154,71 @@ class TestBudgetApi(unittest.TestCase):
         self.client.post("/api/logout")
         self.assertFalse(self.client.get("/api/session").json["authenticated"])
 
+    def test_daily_history_zero_and_deficit(self):
+        for day in ("01", "02"):
+            self.client.post("/api/transactions", json=dict(description="Salary", category="Income",
+                             type="income", date="2026-12-" + day, amount=100))
+        data = dict(plan_type="daily", period="2026-12-02", fixed=25, obligations=15,
+                    emergency=10, savings_goal=60, remaining=999)
+        plan = self.client.post("/api/plans/generate", json=data).json["plan"]
+        self.assertEqual(plan["expected_income"], 100)
+        self.assertEqual(plan["remaining"], -10)
+        data["expected_income"] = 0
+        saved = self.client.post("/api/plans", json=data).json["plan"]
+        self.assertEqual(saved["remaining"], -110)
+        url = f"/api/plans/{saved['id']}"
+        self.assertEqual(self.client.put(url, json={"remaining": 500}).json["plan"]["remaining"], -110)
+        self.client.post("/api/logout")
+        self.register("other@example.test")
+        for method in ("get", "put", "delete"):
+            self.assertEqual(getattr(self.client, method)(url).status_code, 404)
+
+    def test_yearly_rounding_and_bad_inputs(self):
+        data = dict(plan_type="yearly", period="2026", budget=100.01)
+        plan = self.client.post("/api/plans/generate", json=data).json["plan"]
+        self.assertEqual(len(plan["allocations"]), 12)
+        self.assertEqual(sum(round(x*100) for x in plan["allocations"].values()), 10001)
+        for bad in (dict(period="0000"), dict(expenses=-1), dict(budget="NaN"),
+                    dict(savings_goal=0.001), dict(emergency="Infinity")):
+            self.assertEqual(self.client.post("/api/plans", json=data | bad).status_code, 400)
+
+    @patch.dict("os.environ", {"GEMINI_API_KEY": "test-secret"})
+    @patch("app.requests.post")
+    def test_chat_context_and_failures(self, post):
+        data = dict(plan_type="monthly", period="2026-12", message="Review my savings",
+                    budget=1234.56, expenses=100, goal="private-goal", available_balance="private-override")
+        def send():
+            return self.client.post("/api/plans/chat", json=data)
+        response = post.return_value
+        response.status_code = 200
+        part = {"text": '{"reply":"Review","savings_percent":20}'}
+        candidate = {"finishReason": "STOP", "content": {"parts": [part]}}
+        response.json.return_value = {"candidates": [candidate]}
+        self.assertEqual(send().json["savings_goal"], 246.91)
+        self.assertIn("generativelanguage.googleapis.com/v1beta/models/", post.call_args.args[0])
+        self.assertEqual(post.call_args.kwargs["headers"]["x-goog-api-key"], "test-secret")
+        payload = str(post.call_args.kwargs["json"])
+        for private in ("test-secret", "private-", "member@example.test", "1234.56", "2026-12"):
+            self.assertNotIn(private, payload)
+        self.assertEqual(self.client.get("/api/plans").json["plans"], [])
+        part["text"] = '{"reply":"Review","savings_percent":99}'
+        self.assertIsNone(send().json["savings_goal"])
+        candidate["finishReason"] = "SAFETY"
+        self.assertEqual(send().status_code, 503)
+        response.status_code = 403
+        self.assertEqual(send().status_code, 503)
+        response.status_code = 200
+        response.json.return_value = {}
+        self.assertEqual(send().status_code, 503)
+        response.status_code = 429
+        self.assertEqual(send().status_code, 429)
+        post.side_effect = requests.Timeout()
+        self.assertEqual(send().status_code, 504)
+        for _ in range(3):
+            send()
+        self.assertEqual(send().status_code, 429)
+        self.assertEqual(post.call_count, 10)
+
     def test_financial_plans_generate_save_update_and_delete(self):
         generated = self.client.post("/api/plans/generate", json={
             "plan_type": "monthly",
@@ -180,7 +247,7 @@ class TestBudgetApi(unittest.TestCase):
         self.assertEqual(deleted.status_code, 204)
 
     def test_chatbot_without_credentials_returns_manual_fallback(self):
-        with patch.dict("os.environ", {"OPENAI_API_KEY": ""}, clear=False):
+        with patch.dict("os.environ", {"GEMINI_API_KEY": ""}, clear=False):
             response = self.client.post("/api/plans/chat", json={
                 "message": "How can I save more?",
                 "plan_type": "monthly",
@@ -271,6 +338,7 @@ class TestBudgetApi(unittest.TestCase):
         retrieved = self.client.get(f"/api/transactions/{identifier}")
         self.assertEqual(retrieved.status_code, 200)
         self.assertEqual(retrieved.json["transaction"]["description"], "Lunch")
+        self.assertEqual(self.client.get("/api/summary?period=2026-12").json["balance"], -120)
         invalid_create = self.client.post("/api/transactions", json=dict(body, amount=-1))
         self.assertEqual(invalid_create.status_code, 400)
         self.assertIn("error", invalid_create.json)
@@ -286,10 +354,12 @@ class TestBudgetApi(unittest.TestCase):
         self.assertEqual(updated.status_code, 200)
         summary = self.client.get("/api/summary?period=2026-12")
         self.assertEqual(summary.json["expenses"], 240)
+        self.assertEqual(summary.json["balance"], -240)
         deleted = self.client.delete(f"/api/transactions/{identifier}")
         missing = self.client.put("/api/transactions/999", json=body)
         self.assertEqual(deleted.status_code, 204)
         self.assertEqual(missing.status_code, 404)
+        self.assertEqual(self.client.get("/api/summary?period=2026-12").json["balance"], 0)
 
     def test_due_recurring_transactions_are_caught_up_once(self):
         today = date.today()

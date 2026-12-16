@@ -1,4 +1,7 @@
 import calendar
+from decimal import Decimal, InvalidOperation
+import time
+from threading import Lock
 import csv
 import io
 import json
@@ -12,7 +15,7 @@ from dotenv import load_dotenv
 from flask import Flask, g, jsonify, render_template, request, Response, session, send_from_directory
 from werkzeug.security import check_password_hash, generate_password_hash
 from openpyxl import Workbook
-from openpyxl.styles import Font, PatternFill
+from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 import psycopg
@@ -650,228 +653,158 @@ def create_app(test_config=None):
         return jsonify(base="USD", quote="PHP", rate=rate,
                        converted=round(amount * rate, 2), cached=False, fetched_at=fetched_at)
 
+    def cents(value):
+        try:
+            number = Decimal(str(value))
+            if number.is_finite() and 0 <= number <= 999999999999 and number == number.quantize(Decimal("0.01")):
+                return int(number * 100)
+        except InvalidOperation:
+            pass
+        raise ValueError("Use nonnegative amounts up to 999999999999 with at most two decimal places.")
+
+    def project(data, user_id):
+        kind, period = data.get("plan_type"), data.get("period")
+        suffix = {"yearly": "-01-01", "monthly": "-01", "daily": ""}
+        if not isinstance(kind, str) or kind not in suffix or not isinstance(period, str):
+            raise ValueError("Choose a planning type and period.")
+        try:
+            start = date.fromisoformat(period + suffix[kind])
+            if start.isoformat() != period + suffix[kind] or start.year < 1900:
+                raise ValueError
+        except ValueError:
+            raise ValueError("Enter a valid planning period from 1900 onward.") from None
+
+        rows = g.db.execute(
+            """SELECT type, category, amount FROM transactions
+               WHERE user_id = ? AND substr(date, 1, ?) = ?""",
+            (user_id, len(period), period),
+        ).fetchall()
+        income = 0
+        history = {}
+        for row in rows:
+            amount = round(float(row["amount"]) * 100)
+            if row["type"] == "income":
+                income += amount
+            else:
+                category = row["category"] if row["category"] in CATEGORIES else "Other"
+                history[category] = history.get(category, 0) + amount
+        recorded = sum(history.values())
+        def estimate(key, fallback=0):
+            return fallback if data.get(key) in (None, "") else cents(data[key])
+
+        expected = estimate("expected_income", income)
+        variable = estimate("variable_expenses", estimate("expenses", recorded))
+        budget = estimate("budget", expected)
+        fixed = estimate("fixed")
+        due = estimate("obligations")
+        emergency = estimate("emergency")
+        savings = estimate("savings_goal")
+        expenses = variable + fixed + due
+        limit = budget - savings - emergency
+        remaining = limit - expenses
+        if kind == "yearly":
+            weights = {calendar.month_name[i]: 1 for i in range(1, 13)}
+            pool = max(limit, 0)
+        else:
+            weights = {key: history[key] for key in sorted(history) if history[key]} or {"Other": 1}
+            pool = variable
+        total = sum(weights.values())
+        allocations = {}
+        distributed = cumulative = 0
+        for key, weight in weights.items():
+            cumulative += weight
+            target = pool * cumulative // total
+            allocations[key] = (target - distributed) / 100
+            distributed = target
+
+        goal = data.get("goal", "")
+        title = data.get("title", f"{kind.title()} financial plan")
+        if not all(isinstance(v, str) and len(v) <= 120 for v in (goal, title)):
+            raise ValueError("Keep the goal and title within 120 characters.")
+        suggestions = data.get("chatbot_suggestions", [])
+        if not isinstance(suggestions, list) or len(suggestions) > 20:
+            raise ValueError("Invalid suggestions.")
+        suggestions = [cents(v) / 100 for v in suggestions]
+        advice = [f"Cover a PHP {-remaining / 100:,.2f} shortfall before adding expenses."
+                  if remaining < 0 else f"Keep additional spending within PHP {remaining / 100:,.2f}."]
+        if budget > expected:
+            advice.append(f"Confirm PHP {(budget - expected) / 100:,.2f} in other funds beyond expected income.")
+        if kind == "monthly":
+            days = calendar.monthrange(start.year, start.month)[1]
+            advice.append(f"After fixed costs and obligations, allow PHP {max(0, limit-fixed-due)//days/100:,.2f} per day on average.")
+        return dict(plan_type=kind, period=period, title=title.strip() or "Financial plan",
+                    expected_income=expected/100, budget=budget/100, expenses=expenses/100,
+                    savings_goal=savings/100, remaining=remaining/100, allocations=allocations,
+                    recommendations=advice, chatbot_suggestions=suggestions,
+                    details=dict(variable_expenses=variable/100, fixed=fixed/100, obligations=due/100,
+                                 emergency=emergency/100, goal=goal.strip(), spending_limit=max(limit, 0)/100,
+                                 recorded_balance=(income-recorded)/100))
+
+    json_fields = ("allocations", "recommendations", "chatbot_suggestions", "details")
+
+    def unpack(row):
+        plan = dict(row)
+        plan.pop("user_id", None)
+        for key in json_fields:
+            plan[key] = json.loads(plan[key])
+        return plan
+
     @app.post("/api/plans/generate")
-    def api_generate_plan():
-        user, error = require_user()
-        if error:
-            return error
-        data = request.get_json(silent=True)
-        if not isinstance(data, dict):
-            return jsonify(error="Send planning details as a JSON object."), 400
-        plan_type = str(data.get("plan_type", "")).strip().lower()
-        period = str(data.get("period", "")).strip()
-        if plan_type not in ("yearly", "monthly", "daily"):
-            return jsonify(error="Planning type must be yearly, monthly, or daily."), 400
-        try:
-            if plan_type == "yearly":
-                if not period.isdigit() or len(period) != 4:
-                    raise ValueError("Year must use YYYY format.")
-                int(period)
-            elif plan_type == "monthly":
-                _validate_period(period)
-            else:
-                date.fromisoformat(period)
-        except (ValueError, TypeError) as exc:
-            return jsonify(error=str(exc) if str(exc) else "Enter a valid planning period."), 400
-
-        try:
-            expected_income = round(float(data.get("expected_income", 0) or 0), 2)
-            expenses = round(float(data.get("expenses", 0) or 0), 2)
-            savings_goal = round(float(data.get("savings_goal", 0) or 0), 2)
-        except (TypeError, ValueError, OverflowError):
-            return jsonify(error="Income, expenses, and savings goal must be valid amounts."), 400
-        if min(expected_income, expenses, savings_goal) < 0:
-            return jsonify(error="Planning amounts cannot be negative."), 400
-
-        if expected_income == 0:
-            if plan_type == "yearly":
-                period_prefix = period
-            elif plan_type == "monthly":
-                period_prefix = period
-            else:
-                period_prefix = period[:7]
-            row = g.db.execute(
-                """SELECT type, amount FROM transactions
-                   WHERE user_id = ? AND substr(date, 1, ?) = ?""",
-                (user["id"], len(period_prefix), period_prefix),
-            ).fetchall()
-            expected_income = sum(float(r["amount"]) for r in row if r["type"] == "income")
-
-        if expenses == 0:
-            if plan_type == "yearly":
-                period_prefix = period
-            elif plan_type == "monthly":
-                period_prefix = period
-            else:
-                period_prefix = period
-            row = g.db.execute(
-                """SELECT category, amount FROM transactions
-                   WHERE user_id = ? AND substr(date, 1, ?) = ? AND type = 'expense'""",
-                (user["id"], len(period_prefix), period_prefix),
-            ).fetchall()
-            expenses = sum(float(r["amount"]) for r in row)
-
-        allocations = data.get("allocations")
-        if not isinstance(allocations, dict):
-            allocations = {}
-        clean_allocations = {}
-        for category, amount in allocations.items():
-            if category in CATEGORIES and str(category) != "Income":
-                try:
-                    value = round(float(amount), 2)
-                    if value > 0:
-                        clean_allocations[str(category)] = value
-                except (TypeError, ValueError, OverflowError):
-                    continue
-
-        budget = round(expected_income - expenses - savings_goal, 2)
-        if not clean_allocations:
-            remaining_allocation = max(expected_income - expenses - savings_goal, 0)
-            clean_allocations = {
-                "Essentials": round(remaining_allocation * 0.60, 2),
-                "Flexible spending": round(remaining_allocation * 0.30, 2),
-                "Savings": round(savings_goal, 2),
-            }
-        remaining = round(max(expected_income - expenses - savings_goal, 0), 2)
-        recommendations = [
-            "Keep savings separate before spending from the remaining budget.",
-            "Review the plan against your actual records and adjust any estimate.",
-            "Avoid commitments that exceed the remaining planned balance.",
-        ]
-        plan = {
-            "plan_type": plan_type,
-            "period": period,
-            "title": f"{plan_type.title()} financial plan",
-            "expected_income": expected_income,
-            "budget": max(budget, 0),
-            "expenses": expenses,
-            "savings_goal": savings_goal,
-            "remaining": remaining,
-            "allocations": clean_allocations,
-            "recommendations": recommendations,
-            "chatbot_suggestions": [],
-        }
-        return jsonify(plan=plan)
-
     @app.route("/api/plans", methods=["GET", "POST"])
-    def api_plans():
-        user, error = require_user()
-        if error:
-            return error
-        if request.method == "GET":
-            rows = g.db.execute(
-                """SELECT id, plan_type, period, title, expected_income, budget, expenses,
-                          savings_goal, remaining, allocations, recommendations,
-                          chatbot_suggestions, created_at, updated_at
-                   FROM financial_plans WHERE user_id = ? ORDER BY updated_at DESC, id DESC""",
-                (user["id"],),
-            ).fetchall()
-            plans = []
-            for row in rows:
-                item = dict(row)
-                item["allocations"] = json.loads(item["allocations"] or "{}")
-                item["recommendations"] = json.loads(item["recommendations"] or "[]")
-                item["chatbot_suggestions"] = json.loads(item["chatbot_suggestions"] or "[]")
-                plans.append(item)
-            return jsonify(plans=plans)
-        data = request.get_json(silent=True)
-        if not isinstance(data, dict):
-            return jsonify(error="Send a financial plan as a JSON object."), 400
-        plan_type = str(data.get("plan_type", "")).strip().lower()
-        period = str(data.get("period", "")).strip()
-        if plan_type not in ("yearly", "monthly", "daily"):
-            return jsonify(error="Planning type must be yearly, monthly, or daily."), 400
-        if not period or len(period) > 20:
-            return jsonify(error="Enter a valid planning period."), 400
-        numeric_fields = ("expected_income", "budget", "expenses", "savings_goal", "remaining")
-        values = {}
-        try:
-            for field in numeric_fields:
-                values[field] = round(float(data.get(field, 0) or 0), 2)
-        except (TypeError, ValueError, OverflowError):
-            return jsonify(error="Plan amounts must be valid numbers."), 400
-        if any(value < 0 for value in values.values()):
-            return jsonify(error="Plan amounts cannot be negative."), 400
-        allocations = data.get("allocations") if isinstance(data.get("allocations"), dict) else {}
-        recommendations = data.get("recommendations") if isinstance(data.get("recommendations"), list) else []
-        chatbot_suggestions = data.get("chatbot_suggestions") if isinstance(data.get("chatbot_suggestions"), list) else []
-        title = str(data.get("title") or f"{plan_type.title()} financial plan").strip()[:120]
-        cursor = g.db.execute(
-            """INSERT INTO financial_plans
-               (user_id, plan_type, period, title, expected_income, budget, expenses,
-                savings_goal, remaining, allocations, recommendations, chatbot_suggestions)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
-            (user["id"], plan_type, period, title, values["expected_income"], values["budget"],
-             values["expenses"], values["savings_goal"], values["remaining"],
-             json.dumps(allocations), json.dumps(recommendations[:20]),
-             json.dumps(chatbot_suggestions[:20]),
-            ),
-        )
-        plan_id = cursor.fetchone()["id"]
-        g.db.commit()
-        return jsonify(plan={"id": plan_id, **data, "title": title}), 201
-
     @app.route("/api/plans/<int:plan_id>", methods=["GET", "PUT", "DELETE"])
-    def api_plan(plan_id):
+    def api_plans(plan_id=None):
         user, error = require_user()
         if error:
             return error
-        row = g.db.execute(
-            "SELECT * FROM financial_plans WHERE id = ? AND user_id = ?", (plan_id, user["id"])
-        ).fetchone()
-        if row is None:
-            return jsonify(error="Financial plan not found."), 404
-        if request.method == "GET":
-            item = dict(row)
-            item["allocations"] = json.loads(item["allocations"] or "{}")
-            item["recommendations"] = json.loads(item["recommendations"] or "[]")
-            item["chatbot_suggestions"] = json.loads(item["chatbot_suggestions"] or "[]")
-            return jsonify(plan=item)
-        if request.method == "DELETE":
-            g.db.execute("DELETE FROM financial_plans WHERE id = ? AND user_id = ?", (plan_id, user["id"]))
-            g.db.commit()
-            return "", 204
+        uid = user["id"]
+        select = "SELECT * FROM financial_plans WHERE user_id = ?"
+        previous = {}
+        if plan_id is not None:
+            row = g.db.execute(select + " AND id = ?", (uid, plan_id)).fetchone()
+            if not row:
+                return jsonify(error="Financial plan not found."), 404
+            if request.method == "DELETE":
+                g.db.execute("DELETE FROM financial_plans WHERE user_id = ? AND id = ?", (uid, plan_id))
+                g.db.commit()
+                return "", 204
+            previous = unpack(row)
+            if request.method == "GET":
+                return jsonify(plan=previous)
+        elif request.method == "GET":
+            rows = g.db.execute(select + " ORDER BY updated_at DESC, id DESC", (uid,)).fetchall()
+            return jsonify(plans=[unpack(row) for row in rows])
+
         data = request.get_json(silent=True)
-        if not isinstance(data, dict):
-            return jsonify(error="Send financial plan details as a JSON object."), 400
-        fields = {}
-        for field in ("title", "expected_income", "budget", "expenses", "savings_goal", "remaining"):
-            if field in data:
-                fields[field] = data[field]
-        for field in ("expected_income", "budget", "expenses", "savings_goal", "remaining"):
-            if field in fields:
-                try:
-                    fields[field] = round(float(fields[field]), 2)
-                except (TypeError, ValueError, OverflowError):
-                    return jsonify(error="Plan amounts must be valid numbers."), 400
-                if fields[field] < 0:
-                    return jsonify(error="Plan amounts cannot be negative."), 400
-        fields["allocations"] = json.dumps(data.get("allocations", json.loads(row["allocations"] or "{}")))
-        fields["recommendations"] = json.dumps(data.get("recommendations", json.loads(row["recommendations"] or "[]")))
-        fields["chatbot_suggestions"] = json.dumps(data.get("chatbot_suggestions", json.loads(row["chatbot_suggestions"] or "[]")))
-        g.db.execute(
-            """UPDATE financial_plans SET title = ?, expected_income = ?, budget = ?, expenses = ?,
-               savings_goal = ?, remaining = ?, allocations = ?, recommendations = ?,
-               chatbot_suggestions = ?, updated_at = CURRENT_TIMESTAMP
-               WHERE id = ? AND user_id = ?""",
-            (
-                str(fields.get("title", row["title"]))[:120],
-                round(float(fields.get("expected_income", row["expected_income"]) or 0), 2),
-                round(float(fields.get("budget", row["budget"]) or 0), 2),
-                round(float(fields.get("expenses", row["expenses"]) or 0), 2),
-                round(float(fields.get("savings_goal", row["savings_goal"]) or 0), 2),
-                round(float(fields.get("remaining", row["remaining"]) or 0), 2),
-                fields["allocations"], fields["recommendations"], fields["chatbot_suggestions"],
-                plan_id, user["id"],
-            ),
-        )
+        if not isinstance(data, dict) or not isinstance(data.get("details", {}), dict):
+            return jsonify(error="Send a financial plan as a JSON object."), 400
+        inputs = {**previous, **previous.get("details", {}), **data.get("details", {}), **data}
+        if "expenses" in data and "variable_expenses" not in data.get("details", {}) and "variable_expenses" not in data:
+            inputs.pop("variable_expenses", None)
+        try:
+            plan = project(inputs, uid)
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
+        if request.path.endswith("/generate"):
+            return jsonify(plan=plan)
+
+        # Column names come exclusively from the server-defined projection.
+        values = tuple(json.dumps(v) if k in json_fields else v for k, v in plan.items())
+        if plan_id is None:
+            columns = ", ".join(plan)
+            placeholders = ", ".join("?" for _ in plan)
+            cursor = g.db.execute(
+                f"INSERT INTO financial_plans (user_id, {columns}) VALUES (?, {placeholders}) RETURNING id",
+                (uid, *values))
+            plan_id = cursor.fetchone()["id"]
+        else:
+            assignments = ", ".join(f"{key} = ?" for key in plan)
+            g.db.execute(f"UPDATE financial_plans SET {assignments}, updated_at = CURRENT_TIMESTAMP "
+                         "WHERE user_id = ? AND id = ?", (*values, uid, plan_id))
         g.db.commit()
-        updated = g.db.execute("SELECT * FROM financial_plans WHERE id = ? AND user_id = ?", (plan_id, user["id"])).fetchone()
-        item = dict(updated)
-        item["allocations"] = json.loads(item["allocations"] or "{}")
-        item["recommendations"] = json.loads(item["recommendations"] or "[]")
-        item["chatbot_suggestions"] = json.loads(item["chatbot_suggestions"] or "[]")
-        return jsonify(plan=item)
+        return jsonify(plan=dict(plan, id=plan_id)), 201 if request.method == "POST" else 200
+
+    chat_lock = Lock()
+    chat_events = {}
 
     @app.post("/api/plans/chat")
     def api_plan_chat():
@@ -881,13 +814,13 @@ def create_app(test_config=None):
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
             return jsonify(error="Send a chatbot question as a JSON object."), 400
-        message = str(data.get("message", "")).strip()
+        message = data["message"].strip() if isinstance(data.get("message"), str) else ""
         if not message or len(message) > 1200:
             return jsonify(error="Enter a question of 1 to 1200 characters."), 400
-        api_key = os.getenv("OPENAI_API_KEY", "").strip()
+        api_key = os.getenv("GEMINI_API_KEY", "").strip()
         if not api_key:
             return jsonify(
-                reply="The external chatbot is not configured. Your deterministic plan and manual workflow remain available.",
+                reply="Gemini is not configured. You can still generate and edit plans manually.",
                 suggestions=[
                     "Review your fixed expenses and savings goal.",
                     "Keep a daily spending limit below the remaining planned budget.",
@@ -895,43 +828,81 @@ def create_app(test_config=None):
                 ],
                 configured=False,
             )
-        now = __import__("time").time()
-        limiter_key = str(user["id"])
-        events = getattr(app, "_chat_events", {})
-        events[limiter_key] = [stamp for stamp in events.get(limiter_key, []) if now - stamp < 60]
-        if len(events[limiter_key]) >= 10:
-            return jsonify(error="Too many chatbot requests. Please wait before trying again."), 429
-        events[limiter_key].append(now)
-        app._chat_events = events
-        context = {
-            "available_balance": data.get("available_balance", 0),
-            "plan_type": data.get("plan_type", ""),
-            "period": data.get("period", ""),
-            "expected_income": data.get("expected_income", 0),
-            "expenses": data.get("expenses", 0),
-            "savings_goal": data.get("savings_goal", 0),
-        }
-        prompt = (
-            "You are a practical Daybook financial planning assistant. "
-            "Give suggestions, not guaranteed outcomes or professional advice. "
-            "Use only this authorized planning context: " + json.dumps(context) +
-            "\nUser question: " + message
+        try:
+            plan = project(data, user["id"])
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
+        # Only relative amounts leave the server. Never attach records or free-text goals.
+        budget = cents(plan["budget"])
+        expenses = cents(plan["expenses"])
+        reserve = cents(plan["details"]["emergency"])
+        available = max(0, budget - expenses - reserve)
+        context = {"planning_type": plan["plan_type"], "has_budget": bool(budget)}
+        if budget:
+            context["percent_of_budget"] = {
+                "expenses": round(100 * expenses / budget),
+                "savings_target": round(100 * cents(plan["savings_goal"]) / budget),
+                "emergency": round(100 * reserve / budget),
+                "available_for_savings": available * 100 // budget,
+            }
+        now = time.monotonic()
+        uid = user["id"]
+        with chat_lock:
+            events = [stamp for stamp in chat_events.get(uid, []) if now - stamp < 60]
+            if len(events) >= 10:
+                return jsonify(error="Too many requests. Retry in a minute."), 429
+            chat_events[uid] = events + [now]
+        model = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite").strip()
+        if not model.startswith("gemini-") or not all(c.isalnum() or c in ".-" for c in model):
+            return jsonify(error="Check the Gemini model configuration."), 503
+        instruction = (
+            "Answer only budgeting questions in the user's language. Keep replies brief and practical. "
+            "Use rounded percentages only. Do not request personal data or promise returns. "
+            "Optionally suggest a total savings_percent as a whole number from 0 to "
+            "available_for_savings. Omit it when not relevant or there is no budget."
         )
+        payload = {
+            "systemInstruction": {"parts": [{"text": instruction}]},
+            "contents": [{"role": "user", "parts": [
+                {"text": json.dumps({"plan": context, "question": message}, ensure_ascii=False)}
+            ]}],
+            "generationConfig": {
+                "maxOutputTokens": 1024,
+                "responseMimeType": "application/json",
+                "responseSchema": {
+                    "type": "OBJECT",
+                    "properties": {"reply": {"type": "STRING"}, "savings_percent": {"type": "INTEGER"}},
+                    "required": ["reply"],
+                },
+            },
+        }
         try:
             response = requests.post(
-                "https://api.openai.com/v1/chat/completions",
-                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-                json={"model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
-                      "messages":[{"role":"system","content":"Be concise, practical, privacy-conscious, and relevant to personal budgeting."},
-                                  {"role":"user","content":prompt}],
-                      "temperature":0.3,"max_tokens":350},
-                timeout=float(os.getenv("OPENAI_TIMEOUT_SECONDS", "15")),
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                headers={"x-goog-api-key": api_key}, json=payload, allow_redirects=False,
+                timeout=min(60, max(1, float(os.getenv("GEMINI_TIMEOUT_SECONDS", "15")))),
             )
+            if response.status_code == 429:
+                return jsonify(error="Gemini quota reached. Check limits in Google AI Studio."), 429
+            if response.status_code in (400, 401, 403, 404):
+                return jsonify(error="Gemini rejected the request. Check the server key and model access."), 503
             response.raise_for_status()
-            reply = response.json()["choices"][0]["message"]["content"].strip()
-        except (requests.RequestException, KeyError, TypeError, ValueError, IndexError):
-            return jsonify(error="The external chatbot is temporarily unavailable. Please use the manual plan.", configured=True), 503
-        return jsonify(reply=reply, suggestions=[], configured=True)
+            candidate = response.json()["candidates"][0]
+            if candidate["finishReason"] != "STOP":
+                raise ValueError
+            result = json.loads(candidate["content"]["parts"][-1]["text"])
+            reply = result["reply"]
+            if not isinstance(reply, str) or not reply.strip() or api_key in reply:
+                raise ValueError
+            percent = result.get("savings_percent")
+            goal = None
+            if type(percent) is int and budget and 0 <= percent <= 100 and budget * percent <= available * 100:
+                goal = (budget * percent + 50) // 100 / 100
+        except requests.Timeout:
+            return jsonify(error="Gemini timed out. Retry or continue manually."), 504
+        except (requests.RequestException, KeyError, TypeError, ValueError, IndexError, OverflowError):
+            return jsonify(error="Assistant unavailable. Retry or continue manually."), 503
+        return jsonify(reply=reply.strip(), savings_goal=goal, configured=True)
 
     @app.get("/api/pipeline/runs")
     def api_pipeline_runs():
@@ -1014,13 +985,14 @@ def create_app(test_config=None):
         for cell in sheet[1]:
             cell.font = Font(bold=True, color="FFFFFF")
             cell.fill = PatternFill("solid", fgColor="326B52")
-        valid_count = 0
         for row in rows:
             raw_date = str(row["date"]).strip()
             try:
                 parsed_date = date.fromisoformat(raw_date)
+                if parsed_date.year < 1900:
+                    parsed_date = None
             except ValueError:
-                continue
+                parsed_date = None
             sheet.append([
                 parsed_date,
                 str(row["type"]),
@@ -1029,13 +1001,15 @@ def create_app(test_config=None):
                 float(row["amount"]),
                 "Yes" if row["recurring"] else "No",
             ])
-            valid_count += 1
+            description = sheet.cell(sheet.max_row, 4)
+            description.data_type = "s"
+            description.alignment = Alignment(wrap_text=True)
             date_cell = sheet.cell(sheet.max_row, 1)
             date_cell.number_format = "MMM DD, YYYY"
             amount_cell = sheet.cell(sheet.max_row, 5)
             amount_cell.number_format = '₱#,##0.00;[Red]-₱#,##0.00'
         for column, width in {
-            1: 16, 2: 12, 3: 20, 4: 36, 5: 18, 6: 12,
+            1: 22, 2: 14, 3: 24, 4: 48, 5: 28, 6: 12,
         }.items():
             sheet.column_dimensions[get_column_letter(column)].width = width
         sheet.freeze_panes = "A2"

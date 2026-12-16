@@ -133,6 +133,11 @@ def initialize_database(target):
             if statement.strip():
                 database.execute(statement)
         if is_postgres:
+            database.execute("ALTER TABLE financial_plans ADD COLUMN IF NOT EXISTS details TEXT NOT NULL DEFAULT '{}'")
+        elif not any(row["name"] == "details" for row in database.execute("PRAGMA table_info(financial_plans)")):
+            database.execute("ALTER TABLE financial_plans ADD COLUMN details TEXT NOT NULL DEFAULT '{}'")
+
+        if is_postgres:
             database.execute(
                 "ALTER TABLE transactions ADD COLUMN IF NOT EXISTS recurrence_frequency TEXT"
             )

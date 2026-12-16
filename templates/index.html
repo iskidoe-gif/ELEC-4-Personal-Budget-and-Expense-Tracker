@@ -135,10 +135,17 @@
               <label id="plan-period-label">Selected month
                 <input id="plan-period" type="month" required>
               </label>
-              <label>Expected income (PHP)<input id="plan-income" type="number" min="0" step="0.01" value="0"></label>
-              <label>Estimated expenses (PHP)<input id="plan-expenses" type="number" min="0" step="0.01" value="0"></label>
+              <label>Expected income (PHP)<input id="plan-income" type="number" min="0" step="0.01" placeholder="From records"></label>
+              <label>Variable expenses (PHP)<input id="plan-expenses" type="number" min="0" step="0.01" placeholder="From records"></label>
               <label>Savings goal (PHP)<input id="plan-savings" type="number" min="0" step="0.01" value="0"></label>
+              <label>Available budget (PHP)<input id="plan-budget" type="number" min="0" step="0.01" placeholder="Expected income"></label>
+              <label>Fixed expenses (PHP)<input id="plan-fixed" type="number" min="0" step="0.01" placeholder="0"></label>
+              <label>Upcoming obligations (PHP)<input id="plan-obligations" type="number" min="0" step="0.01" placeholder="0"></label>
+              <label>Emergency fund (PHP)<input id="plan-emergency" type="number" min="0" step="0.01" placeholder="0"></label>
+              <label>Financial goal<input id="plan-goal" maxlength="120" placeholder="Optional"></label>
             </div>
+            <p class="chat-disclosure">Blank income and variable expenses use all income and expenses recorded for this period. Enter zero to override. Exclude fixed costs and obligations from variable expenses when listing them separately. Budget replaces income as the spending base.</p>
+
             <div class="planning-actions">
               <button class="button button-primary" id="generate-plan" type="button">Generate plan <span>→</span></button>
               <button class="button button-quiet" id="clear-plan" type="button">Clear / reset</button>
@@ -152,7 +159,7 @@
             </article>
             <aside class="panel planning-chat">
               <div class="panel-heading"><div><p class="eyebrow">DAYBOOK ASSISTANT</p><h2>Planning chatbot</h2></div><button class="text-button" id="chat-clear" type="button">Clear</button></div>
-              <p class="chat-disclosure">Questions may be processed by the external OpenAI service. Only the planning context you review is sent.</p>
+              <p class="chat-disclosure">Google Gemini · 18+ only. Sending shares your question, plan type and rounded budget percentages. Google may review free-tier chats to improve its products. Leave out personal details and exact amounts. Suggestions only, not financial advice.</p>
               <div class="chat-messages" id="chat-messages" aria-live="polite">
                 <div class="chat-message assistant">Ask about a budget, savings goal, or spending pattern. The assistant gives suggestions, not financial advice.</div>
               </div>

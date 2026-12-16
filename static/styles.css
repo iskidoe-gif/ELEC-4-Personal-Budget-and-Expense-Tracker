@@ -463,3 +463,16 @@ input:focus, select:focus { border-color: #83a98b !important; box-shadow: 0 0 0 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.planning-actions { flex-wrap: wrap; }
+.plan-result, .planning-chat, .saved-plan-row, .planning-controls label { min-width: 0; overflow-wrap: anywhere; }
+.plan-breakdown, .chat-disclosure, .chat-message { font-size: 12px; line-height: 1.6; }
+.chat-message button { display: block; margin-top: 8px; white-space: normal; }
+.balance-card .stat-foot { color: #486b55; }
+[data-theme="dark"] .planning-controls label { color: #b7cdbd; }
+@media (max-width: 600px) {
+  .planning-controls { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .plan-summary, .planning-grid { grid-template-columns: minmax(0,1fr); }
+  .planning-panel input, .planning-panel select { padding: 0 4px; }
+  .balance-card { grid-column: 1 / -1; grid-row: 1; }
+}

@@ -21,7 +21,7 @@
   const money = (value, compact = false) => new Intl.NumberFormat("en-PH", {
     style: "currency", currency: "PHP", maximumFractionDigits: compact ? 0 : 2,
   }).format(Number(value) || 0);
-  const today = () => new Date().toISOString().slice(0, 10);
+  const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Manila" });
   const currentPeriod = () => today().slice(0, 7);
   const prettyDate = (value) => new Date(`${value}T00:00:00`).toLocaleDateString("en-PH", {
     month: "short", day: "numeric", year: "numeric",
@@ -140,6 +140,8 @@
 
   function renderSummary(summary) {
     $("#stat-balance").textContent = money(summary.balance);
+    $(".balance-card .stat-foot").textContent = summary.balance < 0 ? "Monthly deficit" :
+      summary.balance > 0 ? "Monthly surplus" : "Income equals expenses";
     $("#stat-income").textContent = money(summary.income);
     $("#stat-spent").textContent = money(summary.expenses);
     $("#stat-savings").textContent = `${summary.savings_rate}%`;
@@ -283,8 +285,7 @@
     if (page === "transactions") renderAllTransactions();
     if (page === "pipeline") loadPipeline();
     if (page === "planning") {
-      configurePlanPeriod();
-      loadSavedPlans(false);
+      if (!$("#plan-period").value) configurePlanPeriod();
     }
     if (page === "reports") {
       api(`/api/summary?period=${currentPeriod()}`).then(renderReports).catch((error) => notify(error.message, true));
@@ -358,9 +359,37 @@
     }
   }
 
+  const fields = {income: "expected_income", expenses: "variable_expenses", savings: "savings_goal",
+    budget: "budget", fixed: "fixed", obligations: "obligations", emergency: "emergency", goal: "goal"};
+  function draft() {
+    const data = {plan_type: $("#plan-type").value, period: $("#plan-period").value};
+    for (const [id, key] of Object.entries(fields)) data[key] = $("#plan-" + id).value;
+    return data;
+  }
+
+  function fillPlan(plan) {
+    const data = {variable_expenses: plan.expenses, ...plan, ...plan.details};
+    if (plan.id && plan.details?.spending_limit == null) data.budget = plan.expected_income;
+    for (const [id, key] of Object.entries(fields)) $("#plan-" + id).value = data[key] ?? "";
+  }
+
+  let appliedGoals = [];
+  let revision = 0;
+  function invalidate() {
+    revision++;
+    $("#save-plan").disabled = true;
+    $("#plan-error").textContent = currentPlan ? "Generate again to review changes before saving." : "";
+    $("#plan-result").hidden = Boolean(currentPlan);
+    $("#chat-messages").querySelectorAll("button").forEach(button => button.remove());
+  }
+  $(".planning-controls").addEventListener("input", invalidate);
+
   function renderPlan(plan) {
     currentPlan = plan;
-    $("#save-plan").disabled = false;
+    $("#plan-result").hidden = false;
+    $("#plan-error").textContent = "";
+    $("#save-plan").textContent = plan.id ? "Update plan" : "Save plan";
+    $("#save-plan").disabled = plan.details?.spending_limit == null;
     const allocations = Object.entries(plan.allocations || {}).map(([name, amount]) => `
       <div class="allocation-row"><span>${escapeHtml(name)}</span><strong>${money(amount)}</strong></div>`).join("");
     const recommendations = (plan.recommendations || []).map((item) => `<li>${escapeHtml(item)}</li>`).join("");
@@ -369,50 +398,63 @@
       <div class="plan-summary">
         <div class="plan-metric"><span>Expected income</span><strong>${money(plan.expected_income)}</strong></div>
         <div class="plan-metric"><span>Estimated expenses</span><strong>${money(plan.expenses)}</strong></div>
-        <div class="plan-metric"><span>Remaining balance</span><strong>${money(plan.remaining)}</strong></div>
+        <div class="plan-metric"><span>${plan.remaining < 0 ? "Shortfall" : "Remaining balance"}</span><strong>${money(plan.remaining)}</strong></div>
       </div>
-      <div class="plan-section"><h3>Budget allocations</h3>${allocations}</div>
+      ${plan.details?.spending_limit != null ? `
+        <p class="chat-disclosure">Recorded balance for this period at generation · ${money(plan.details.recorded_balance)}</p>
+        <p class="plan-breakdown">${escapeHtml(plan.details.goal)} · Budget ${money(plan.budget)} · Spending limit ${money(plan.details.spending_limit)} · Savings ${money(plan.savings_goal)} · Emergency fund ${money(plan.details.emergency)} · Fixed ${money(plan.details.fixed)} · Due ${money(plan.details.obligations)} · Variable ${money(plan.details.variable_expenses)}</p>` : ""}
+      <div class="plan-section"><h3>${plan.plan_type === "yearly" ? "Monthly spending limits" : "Variable expenses by category"}</h3>${allocations}</div>
+      ${plan.chatbot_suggestions?.length ? `<p class="plan-breakdown">Applied savings suggestions · ${plan.chatbot_suggestions.map(value => money(value)).join(", ")}</p>` : ""}
       <div class="plan-section"><h3>Spending recommendations</h3><ul>${recommendations}</ul></div>
       <div class="planning-actions"><button class="button button-quiet" type="button" id="edit-generated-plan">Edit plan</button></div>`;
   }
 
   async function generatePlan() {
-    $("#plan-error").textContent = "";
-    const generateButton = $("#generate-plan");
-    generateButton.disabled = true;
-    generateButton.textContent = "Generating…";
+    if (!$$(".planning-controls input").every(input => input.reportValidity())) return;
+    const button = $("#generate-plan");
+    if (button.disabled) return;
+    button.disabled = true;
+    button.textContent = "Generating…";
+    const version = revision;
     try {
-      const result = await api("/api/plans/generate", {
-        method: "POST",
-        body: JSON.stringify({
-          plan_type: $("#plan-type").value,
-          period: $("#plan-period").value,
-          expected_income: Number($("#plan-income").value),
-          expenses: Number($("#plan-expenses").value),
-          savings_goal: Number($("#plan-savings").value),
-        }),
-      });
-      renderPlan(result.plan);
+      const data = draft();
+      data.chatbot_suggestions = appliedGoals;
+      if (currentPlan?.id && currentPlan.plan_type === data.plan_type) data.title = currentPlan.title;
+      const result = await api("/api/plans/generate", {method: "POST", body: JSON.stringify(data)});
+      if (version !== revision) return;
+      renderPlan({...result.plan, id: currentPlan?.id});
       notify("Financial plan generated.");
     } catch (error) {
       $("#plan-error").textContent = error.message;
     } finally {
-      generateButton.disabled = false;
-      generateButton.innerHTML = "Generate plan <span>→</span>";
+      button.disabled = false;
+      button.textContent = "Generate plan";
     }
   }
 
   async function savePlan() {
-    if (!currentPlan) return;
+    const button = $("#save-plan");
+    if (!currentPlan || button.disabled) return;
+    button.disabled = true;
+    const plan = currentPlan;
+    $("#generate-plan").disabled = true;
+    const version = revision;
     try {
-      const result = await api("/api/plans", {
-        method: "POST",
-        body: JSON.stringify(currentPlan),
+      const result = await api(plan.id ? "/api/plans/" + plan.id : "/api/plans", {
+        method: plan.id ? "PUT" : "POST", body: JSON.stringify(plan),
       });
+      plan.id = result.plan.id;
+      if (version === revision) {
+        renderPlan(result.plan);
+        button.disabled = true;
+      }
       notify("Financial plan saved.");
-      currentPlan.id = result.plan.id;
+      loadSavedPlans(false);
     } catch (error) {
       $("#plan-error").textContent = error.message;
+      button.disabled = version !== revision;
+    } finally {
+      $("#generate-plan").disabled = false;
     }
   }
 
@@ -438,49 +480,62 @@
   $("#clear-plan").addEventListener("click", () => {
     currentPlan = null;
     $("#save-plan").disabled = true;
-    $("#plan-income").value = "0";
-    $("#plan-expenses").value = "0";
-    $("#plan-savings").value = "0";
+    invalidate();
+    appliedGoals = [];
+    fillPlan({});
+    $("#save-plan").textContent = "Save plan";
     configurePlanPeriod();
     $("#plan-result").innerHTML = '<div class="empty-state"><span class="empty-illustration">✦</span><p>No plan generated yet. Choose a period and generate a plan.</p></div>';
   });
   $("#planning-view-saved").addEventListener("click", () => loadSavedPlans());
   $("#saved-plans-close").addEventListener("click", () => $("#saved-plans").classList.add("hidden"));
 
-  async function sendChat(message) {
+  let chatting = false;
+  async function sendChat(message, retry = false) {
     const input = $("#chat-input");
     const text = (message || input.value).trim();
-    if (!text) return;
+    if (!text || chatting || !$$(".planning-controls input").every(el => el.reportValidity())) return;
+    chatting = true;
+    const version = revision;
+    const controls = $$(".planning-chat button");
+    controls.forEach(button => button.disabled = true);
     const host = $("#chat-messages");
-    host.insertAdjacentHTML("beforeend", `<div class="chat-message user">${escapeHtml(text)}</div>`);
-    host.insertAdjacentHTML("beforeend", '<div class="chat-message assistant loading">Thinking…</div>');
+    if (!retry) host.insertAdjacentHTML("beforeend", `<div class="chat-message user">${escapeHtml(text)}</div>`);
+    const bubble = document.createElement("div");
+    bubble.className = "chat-message assistant";
+    bubble.textContent = "Thinking…";
+    host.append(bubble);
     host.scrollTop = host.scrollHeight;
-    input.value = "";
-    try {
-      let balance = 0;
-      try {
-        const summary = await api(`/api/summary?period=${currentPeriod()}`);
-        balance = summary.balance;
-      } catch { /* Manual context remains usable. */ }
-      const result = await api("/api/plans/chat", {
-        method: "POST",
-        body: JSON.stringify({
-          message: text,
-          available_balance: balance,
-          plan_type: $("#plan-type").value,
-          period: $("#plan-period").value,
-          expected_income: Number($("#plan-income").value),
-          expenses: Number($("#plan-expenses").value),
-          savings_goal: Number($("#plan-savings").value),
-        }),
-      });
-      host.querySelector(".chat-message.loading")?.remove();
-      host.insertAdjacentHTML("beforeend", `<div class="chat-message assistant">${escapeHtml(result.reply)}</div>`);
-    } catch (error) {
-      host.querySelector(".chat-message.loading")?.remove();
-      host.insertAdjacentHTML("beforeend", `<div class="chat-message assistant">${escapeHtml(error.message)}</div>`);
+    if (!message) input.value = "";
+    function action(label, handler) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "button button-quiet";
+      button.textContent = label;
+      button.onclick = handler;
+      bubble.append(button);
     }
-    host.scrollTop = host.scrollHeight;
+    try {
+      const result = await api("/api/plans/chat", {
+        method: "POST", body: JSON.stringify({...draft(), message: text}),
+      });
+      bubble.textContent = result.reply;
+      if (version === revision && result.savings_goal != null) {
+        action("Apply savings goal · " + money(result.savings_goal), () => {
+          appliedGoals = [...appliedGoals, result.savings_goal].slice(-20);
+          $("#plan-savings").value = result.savings_goal;
+          invalidate();
+          generatePlan();
+        });
+      }
+    } catch (error) {
+      bubble.textContent = error.message;
+      if (version === revision) action("Retry", () => { bubble.remove(); sendChat(text, true); });
+    } finally {
+      chatting = false;
+      controls.forEach(button => button.disabled = false);
+      host.scrollTop = host.scrollHeight;
+    }
   }
 
   $("#chat-form").addEventListener("submit", (event) => {
@@ -520,7 +575,7 @@
 
   $("#logout-button").addEventListener("click", async () => {
     await api("/api/logout", { method: "POST" });
-    showAuth();
+    window.location.reload();
   });
 
   $("#transaction-form").addEventListener("submit", async (event) => {
@@ -671,10 +726,11 @@
         $("#plan-type").value = result.plan.plan_type;
         configurePlanPeriod();
         $("#plan-period").value = result.plan.period;
-        $("#plan-income").value = result.plan.expected_income;
-        $("#plan-expenses").value = result.plan.expenses;
-        $("#plan-savings").value = result.plan.savings_goal;
+        invalidate();
+        appliedGoals = result.plan.chatbot_suggestions;
+        fillPlan(result.plan);
         renderPlan(result.plan);
+        $("#save-plan").disabled = true;
         $("#saved-plans").classList.add("hidden");
       } catch (error) { notify(error.message, true); }
       return;
@@ -683,17 +739,16 @@
     if (deletePlan && window.confirm("Delete this saved financial plan?")) {
       try {
         await api(`/api/plans/${deletePlan.dataset.deletePlan}`, { method: "DELETE" });
+        if (String(currentPlan?.id) === deletePlan.dataset.deletePlan) $("#clear-plan").click();
         await loadSavedPlans(true);
         notify("Financial plan deleted.");
       } catch (error) { notify(error.message, true); }
       return;
     }
     if (event.target.closest("#edit-generated-plan") && currentPlan) {
-      $("#plan-income").value = currentPlan.expected_income;
-      $("#plan-expenses").value = currentPlan.expenses;
-      $("#plan-savings").value = currentPlan.savings_goal;
-      $("#plan-period").value = currentPlan.period;
-      $("#plan-type").value = currentPlan.plan_type;
+      fillPlan(currentPlan);
+      invalidate();
+      $("#plan-income").focus();
       $("#plan-error").textContent = "Review and adjust the values, then generate again.";
       return;
     }

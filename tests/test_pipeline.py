@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from app import initialize_database
+from database import initialize_database
 from pipeline.run import PipelineError, acquire, analyze, clean, run_pipeline, validate
 
 
