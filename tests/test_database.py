@@ -1,13 +1,48 @@
+import socket
 import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import ANY, Mock, patch
 
-from database import PostgresConnection, connect_database, initialize_database
+from database import (DAYBOOK_INTERNAL_HOST, PostgresConnection, _daybook_external_host,
+                      connect_database, initialize_database)
 
 
 class TestPostgresConnection(unittest.TestCase):
+    @patch.dict("os.environ", RENDER="true")
+    @patch("database.psycopg.connect")
+    @patch("database.socket.getaddrinfo")
+    def test_render_cross_region_fallback(self, lookup, connect):
+        _daybook_external_host.cache_clear()
+        self.addCleanup(_daybook_external_host.cache_clear)
+        url = f"postgresql://user:example@{DAYBOOK_INTERNAL_HOST}:5432/demo"
+        lookup.side_effect = socket.gaierror(socket.EAI_NONAME, "Unknown host")
+        for _ in range(2):
+            connect_database(url)
+            connect.assert_called_with(url, row_factory=ANY, host=DAYBOOK_INTERNAL_HOST +
+                                       ".singapore-postgres.render.com", sslmode="verify-full", sslrootcert=ANY)
+        lookup.assert_called_once()
+        for other in ("other", DAYBOOK_INTERNAL_HOST + ".singapore-postgres.render.com"):
+            explicit = url.replace(DAYBOOK_INTERNAL_HOST, other)
+            connect_database(explicit)
+            connect.assert_called_with(explicit, row_factory=ANY)
+
+    @patch.dict("os.environ", RENDER="true")
+    @patch("database.psycopg.connect")
+    @patch("database.socket.getaddrinfo")
+    def test_private_database_stays_private(self, lookup, connect):
+        _daybook_external_host.cache_clear()
+        self.addCleanup(_daybook_external_host.cache_clear)
+        url = f"postgresql://user:example@{DAYBOOK_INTERNAL_HOST}/demo"
+        lookup.side_effect = socket.gaierror(socket.EAI_AGAIN, "Temporary error")
+        with self.assertRaises(socket.gaierror):
+            connect_database(url)
+        connect.assert_not_called()
+        lookup.side_effect = None
+        connect_database(url)
+        connect.assert_called_once_with(url, row_factory=ANY)
+
     @patch("database.psycopg.connect")
     def test_postgres_url_uses_dict_rows_and_normalizes_legacy_scheme(self, connect):
         connection = Mock()

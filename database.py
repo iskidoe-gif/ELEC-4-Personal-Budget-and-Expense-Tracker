@@ -1,8 +1,15 @@
+import os
+import socket
 import sqlite3
+from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
+import certifi
 import psycopg
 from psycopg.rows import dict_row
+
+DAYBOOK_INTERNAL_HOST = "dpg-dcdot4nlot8c7398mtag-a"
 
 
 class PostgresConnection:
@@ -23,12 +30,31 @@ def is_postgres_target(target):
     return str(target).startswith(("postgres://", "postgresql://"))
 
 
+@lru_cache(maxsize=1)
+def _daybook_external_host():
+    # This Render database is in Singapore. Keep private networking where available.
+    host = DAYBOOK_INTERNAL_HOST
+    try:
+        socket.getaddrinfo(host, 5432, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        if exc.errno != socket.EAI_NONAME:
+            raise
+        print("DAYBOOK database | Using Singapore external endpoint with verified TLS", flush=True)
+        return host + ".singapore-postgres.render.com"
+    return None
+
+
 def connect_database(target):
     target = str(target)
     if is_postgres_target(target):
         connection_string = target.replace("postgres://", "postgresql://", 1)
+        options = {}
+        if os.getenv("RENDER") == "true" and urlsplit(connection_string).hostname == DAYBOOK_INTERNAL_HOST:
+            external = _daybook_external_host()
+            if external:
+                options.update(host=external, sslmode="verify-full", sslrootcert=certifi.where())
         return PostgresConnection(
-            psycopg.connect(connection_string, row_factory=dict_row)
+            psycopg.connect(connection_string, row_factory=dict_row, **options)
         )
 
     Path(target).parent.mkdir(parents=True, exist_ok=True)
