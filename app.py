@@ -146,6 +146,15 @@ def _validate_period(period):
     return period
 
 
+def _gemini_key_status():
+    value = os.getenv("GEMINI_API_KEY")
+    if value is None:
+        if any(name.strip().upper() == "GEMINI_API_KEY" for name in os.environ):
+            return "incorrect variable name"
+        return "missing"
+    return "present" if value.strip() else "blank"
+
+
 def create_app(test_config=None):
     app = Flask(__name__)
     app.config.from_mapping(
@@ -157,6 +166,8 @@ def create_app(test_config=None):
     if test_config:
         app.config.update(test_config)
     database_target = app.config["DATABASE_URL"] or app.config["DATABASE_PATH"]
+    if not app.testing:
+        print(f"DAYBOOK startup | GEMINI_API_KEY: {_gemini_key_status()}", flush=True)
     initialize_database(database_target)
 
     @app.before_request
@@ -819,8 +830,10 @@ def create_app(test_config=None):
             return jsonify(error="Enter a question of 1 to 1200 characters."), 400
         api_key = os.getenv("GEMINI_API_KEY", "").strip()
         if not api_key:
+            status = _gemini_key_status()
+            app.logger.warning("DAYBOOK chat | GEMINI_API_KEY: %s", status)
             return jsonify(
-                reply="Gemini is not configured. You can still generate and edit plans manually.",
+                reply=f"Gemini unavailable (server key: {status}). You can still generate and edit plans manually.",
                 suggestions=[
                     "Review your fixed expenses and savings goal.",
                     "Keep a daily spending limit below the remaining planned budget.",

@@ -246,6 +246,16 @@ class TestBudgetApi(unittest.TestCase):
         deleted = self.client.delete(f"/api/plans/{plan_id}")
         self.assertEqual(deleted.status_code, 204)
 
+    def test_gemini_diagnostics_do_not_expose_credentials(self):
+        for env, expected in [
+            ({}, "missing"),
+            ({"GEMINI_API_KEY": "  "}, "blank"),
+            ({"GEMINI_API_KEY ": "private-value"}, "incorrect variable name"),
+            ({"GEMINI_API_KEY": "private-value"}, "present"),
+        ]:
+            with patch.dict("os.environ", env, clear=True):
+                self.assertEqual(app_module._gemini_key_status(), expected)
+
     def test_chatbot_without_credentials_returns_manual_fallback(self):
         with patch.dict("os.environ", {"GEMINI_API_KEY": ""}, clear=False):
             response = self.client.post("/api/plans/chat", json={
@@ -255,6 +265,7 @@ class TestBudgetApi(unittest.TestCase):
             })
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.json["configured"])
+        self.assertIn("server key: blank", response.json["reply"])
         self.assertIn("manual", response.json["reply"].lower())
 
     def test_excel_report_uses_date_and_currency_cell_types(self):
