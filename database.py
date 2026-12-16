@@ -111,6 +111,23 @@ def initialize_database(target):
                 fetched_at TEXT NOT NULL,
                 PRIMARY KEY(base, quote)
             );
+            CREATE TABLE IF NOT EXISTS financial_plans (
+                id {primary_key},
+                user_id {integer_type} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                plan_type TEXT NOT NULL CHECK(plan_type IN ('yearly', 'monthly', 'daily')),
+                period TEXT NOT NULL,
+                title TEXT NOT NULL,
+                expected_income REAL NOT NULL DEFAULT 0,
+                budget REAL NOT NULL DEFAULT 0,
+                expenses REAL NOT NULL DEFAULT 0,
+                savings_goal REAL NOT NULL DEFAULT 0,
+                remaining REAL NOT NULL DEFAULT 0,
+                allocations TEXT NOT NULL,
+                recommendations TEXT NOT NULL,
+                chatbot_suggestions TEXT NOT NULL,
+                created_at {timestamp_type} NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at {timestamp_type} NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
             """
         for statement in schema.split(";"):
             if statement.strip():

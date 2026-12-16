@@ -58,6 +58,7 @@
         <button class="nav-link active" data-page="overview"><span class="nav-icon">◫</span>Overview</button>
         <button class="nav-link" data-page="transactions"><span class="nav-icon">↕</span>Transactions</button>
         <button class="nav-link" data-page="budgets"><span class="nav-icon">◎</span>Budgets</button>
+        <button class="nav-link" data-page="planning"><span class="nav-icon">✦</span>Financial planning</button>
         <button class="nav-link" data-page="reports"><span class="nav-icon">▥</span>Reports</button>
       </nav>
       <p class="nav-caption nav-caption-spaced">YOUR TOOLS</p>
@@ -121,8 +122,56 @@
           <footer class="page-footer"><span>Small, steady choices add up.</span><span id="budget-month-label"></span></footer>
         </section>
 
+        <section class="page-section" id="page-planning">
+          <div class="page-heading">
+            <div><p class="eyebrow">LOOK AHEAD WITH CONFIDENCE</p><h1>Generate a <em>financial plan.</em></h1><p class="page-subtitle">Create an editable yearly, monthly, or daily plan. Estimates are not transactions.</p></div>
+            <button class="button button-quiet" id="planning-view-saved">View saved plans</button>
+          </div>
+          <article class="panel planning-panel">
+            <div class="planning-controls">
+              <label>Planning type
+                <select id="plan-type"><option value="monthly">Monthly planning</option><option value="yearly">Yearly planning</option><option value="daily">Day-to-day planning</option></select>
+              </label>
+              <label id="plan-period-label">Selected month
+                <input id="plan-period" type="month" required>
+              </label>
+              <label>Expected income (PHP)<input id="plan-income" type="number" min="0" step="0.01" value="0"></label>
+              <label>Estimated expenses (PHP)<input id="plan-expenses" type="number" min="0" step="0.01" value="0"></label>
+              <label>Savings goal (PHP)<input id="plan-savings" type="number" min="0" step="0.01" value="0"></label>
+            </div>
+            <div class="planning-actions">
+              <button class="button button-primary" id="generate-plan" type="button">Generate plan <span>→</span></button>
+              <button class="button button-quiet" id="clear-plan" type="button">Clear / reset</button>
+              <button class="button button-quiet" id="save-plan" type="button" disabled>Save plan</button>
+            </div>
+            <p id="plan-error" class="form-error" role="alert"></p>
+          </article>
+          <div class="planning-grid">
+            <article class="panel plan-result" id="plan-result">
+              <div class="empty-state"><span class="empty-illustration">✦</span><p>No plan generated yet. Choose a period and generate a plan.</p></div>
+            </article>
+            <aside class="panel planning-chat">
+              <div class="panel-heading"><div><p class="eyebrow">DAYBOOK ASSISTANT</p><h2>Planning chatbot</h2></div><button class="text-button" id="chat-clear" type="button">Clear</button></div>
+              <p class="chat-disclosure">Questions may be processed by the external OpenAI service. Only the planning context you review is sent.</p>
+              <div class="chat-messages" id="chat-messages" aria-live="polite">
+                <div class="chat-message assistant">Ask about a budget, savings goal, or spending pattern. The assistant gives suggestions, not financial advice.</div>
+              </div>
+              <div class="chat-suggestions">
+                <button type="button" data-chat-question="How should I divide this monthly budget?">Monthly budget advice</button>
+                <button type="button" data-chat-question="How can I increase my savings safely?">Savings advice</button>
+              </div>
+              <form id="chat-form" class="chat-form"><input id="chat-input" maxlength="1200" placeholder="Ask about your financial plan…" required><button class="button button-primary" type="submit">Send</button></form>
+            </aside>
+          </div>
+          <article class="panel saved-plans hidden" id="saved-plans">
+            <div class="panel-heading"><div><p class="eyebrow">YOUR PLANS</p><h2>Saved financial plans</h2></div><button class="icon-button" id="saved-plans-close" type="button" aria-label="Close saved plans">×</button></div>
+            <div id="saved-plans-list" class="saved-plans-list"></div>
+          </article>
+          <footer class="page-footer"><span>Plans are projections, not recorded transactions.</span><span>Deterministic totals + optional external chatbot suggestions</span></footer>
+        </section>
+
         <section class="page-section" id="page-reports">
-          <div class="page-heading"><div><p class="eyebrow">A MOMENT TO REFLECT</p><h1>Your money, <em>in perspective.</em></h1><p class="page-subtitle">A simple summary to help you notice your habits and celebrate progress.</p></div><a class="button button-primary" href="/api/reports/export">↓ Download CSV</a></div>
+          <div class="page-heading"><div><p class="eyebrow">A MOMENT TO REFLECT</p><h1>Your money, <em>in perspective.</em></h1><p class="page-subtitle">A simple summary to help you notice your habits and celebrate progress.</p></div><div class="table-tools"><a class="button button-quiet" href="/api/reports/export">↓ CSV</a><a class="button button-primary" href="/api/reports/export.xlsx">↓ Excel</a></div></div>
           <div class="stat-grid report-stats"><article class="stat-card"><div class="stat-top"><span class="stat-label">Income this month</span><span class="stat-icon green-icon">↙</span></div><strong class="stat-value" id="report-income">₱0.00</strong><span class="stat-foot">Total money received</span></article><article class="stat-card"><div class="stat-top"><span class="stat-label">Expenses this month</span><span class="stat-icon peach-icon">↗</span></div><strong class="stat-value" id="report-expenses">₱0.00</strong><span class="stat-foot">Total money spent</span></article><article class="stat-card"><div class="stat-top"><span class="stat-label">Left to save</span><span class="stat-icon lilac-icon">✳</span></div><strong class="stat-value" id="report-balance">₱0.00</strong><span class="stat-foot">Your monthly difference</span></article></div>
           <article class="panel report-panel"><div class="panel-heading"><div><p class="eyebrow">A CLOSER LOOK</p><h2>Spending by category</h2></div><span class="period-label">PHP · Monthly</span></div><div id="report-categories" class="report-category-list"><p class="table-empty">Your category summary will show up here.</p></div></article>
           <footer class="page-footer"><span>Clarity today, confidence tomorrow.</span><span>Download a CSV for your records</span></footer>

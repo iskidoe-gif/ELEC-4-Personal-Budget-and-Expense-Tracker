@@ -12,6 +12,7 @@
   let toastTimer;
   let latestCategoryTotals = {};
   let hasSavedTheme = false;
+  let currentPlan = null;
   const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
 
   const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
@@ -281,6 +282,10 @@
     if (page === "budgets") loadBudgets().catch((error) => notify(error.message, true));
     if (page === "transactions") renderAllTransactions();
     if (page === "pipeline") loadPipeline();
+    if (page === "planning") {
+      configurePlanPeriod();
+      loadSavedPlans(false);
+    }
     if (page === "reports") {
       api(`/api/summary?period=${currentPeriod()}`).then(renderReports).catch((error) => notify(error.message, true));
     }
@@ -330,6 +335,162 @@
     $("#budget-period").value = item ? item.period : currentPeriod();
     budgetDialog.showModal();
   }
+
+  function configurePlanPeriod() {
+    const type = $("#plan-type").value;
+    const periodInput = $("#plan-period");
+    const label = $("#plan-period-label");
+    if (type === "yearly") {
+      periodInput.type = "number";
+      periodInput.min = "2000";
+      periodInput.max = "2100";
+      periodInput.step = "1";
+      periodInput.value = String(new Date().getFullYear());
+      label.childNodes[0].textContent = "Selected year ";
+    } else if (type === "daily") {
+      periodInput.type = "date";
+      periodInput.value = today();
+      label.childNodes[0].textContent = "Selected date ";
+    } else {
+      periodInput.type = "month";
+      periodInput.value = currentPeriod();
+      label.childNodes[0].textContent = "Selected month ";
+    }
+  }
+
+  function renderPlan(plan) {
+    currentPlan = plan;
+    $("#save-plan").disabled = false;
+    const allocations = Object.entries(plan.allocations || {}).map(([name, amount]) => `
+      <div class="allocation-row"><span>${escapeHtml(name)}</span><strong>${money(amount)}</strong></div>`).join("");
+    const recommendations = (plan.recommendations || []).map((item) => `<li>${escapeHtml(item)}</li>`).join("");
+    $("#plan-result").innerHTML = `
+      <div class="panel-heading"><div><p class="eyebrow">PROJECTED PLAN · NOT A TRANSACTION</p><h2>${escapeHtml(plan.title)}</h2></div><span class="period-label">${escapeHtml(plan.period)}</span></div>
+      <div class="plan-summary">
+        <div class="plan-metric"><span>Expected income</span><strong>${money(plan.expected_income)}</strong></div>
+        <div class="plan-metric"><span>Estimated expenses</span><strong>${money(plan.expenses)}</strong></div>
+        <div class="plan-metric"><span>Remaining balance</span><strong>${money(plan.remaining)}</strong></div>
+      </div>
+      <div class="plan-section"><h3>Budget allocations</h3>${allocations}</div>
+      <div class="plan-section"><h3>Spending recommendations</h3><ul>${recommendations}</ul></div>
+      <div class="planning-actions"><button class="button button-quiet" type="button" id="edit-generated-plan">Edit plan</button></div>`;
+  }
+
+  async function generatePlan() {
+    $("#plan-error").textContent = "";
+    const generateButton = $("#generate-plan");
+    generateButton.disabled = true;
+    generateButton.textContent = "Generating…";
+    try {
+      const result = await api("/api/plans/generate", {
+        method: "POST",
+        body: JSON.stringify({
+          plan_type: $("#plan-type").value,
+          period: $("#plan-period").value,
+          expected_income: Number($("#plan-income").value),
+          expenses: Number($("#plan-expenses").value),
+          savings_goal: Number($("#plan-savings").value),
+        }),
+      });
+      renderPlan(result.plan);
+      notify("Financial plan generated.");
+    } catch (error) {
+      $("#plan-error").textContent = error.message;
+    } finally {
+      generateButton.disabled = false;
+      generateButton.innerHTML = "Generate plan <span>→</span>";
+    }
+  }
+
+  async function savePlan() {
+    if (!currentPlan) return;
+    try {
+      const result = await api("/api/plans", {
+        method: "POST",
+        body: JSON.stringify(currentPlan),
+      });
+      notify("Financial plan saved.");
+      currentPlan.id = result.plan.id;
+    } catch (error) {
+      $("#plan-error").textContent = error.message;
+    }
+  }
+
+  async function loadSavedPlans(show = true) {
+    try {
+      const result = await api("/api/plans");
+      const host = $("#saved-plans-list");
+      host.innerHTML = result.plans.length ? result.plans.map((plan) => `
+        <div class="saved-plan-row">
+          <div><b>${escapeHtml(plan.title)}</b><small>${escapeHtml(plan.plan_type)} · ${escapeHtml(plan.period)} · Remaining ${money(plan.remaining)}</small></div>
+          <button class="link-button" type="button" data-load-plan="${plan.id}">Open</button>
+          <button class="row-action delete" type="button" data-delete-plan="${plan.id}" aria-label="Delete plan">×</button>
+        </div>`).join("") : '<p class="table-empty">No saved plans yet.</p>';
+      if (show) $("#saved-plans").classList.remove("hidden");
+    } catch (error) {
+      notify(error.message, true);
+    }
+  }
+
+  $("#plan-type").addEventListener("change", configurePlanPeriod);
+  $("#generate-plan").addEventListener("click", generatePlan);
+  $("#save-plan").addEventListener("click", savePlan);
+  $("#clear-plan").addEventListener("click", () => {
+    currentPlan = null;
+    $("#save-plan").disabled = true;
+    $("#plan-income").value = "0";
+    $("#plan-expenses").value = "0";
+    $("#plan-savings").value = "0";
+    configurePlanPeriod();
+    $("#plan-result").innerHTML = '<div class="empty-state"><span class="empty-illustration">✦</span><p>No plan generated yet. Choose a period and generate a plan.</p></div>';
+  });
+  $("#planning-view-saved").addEventListener("click", () => loadSavedPlans());
+  $("#saved-plans-close").addEventListener("click", () => $("#saved-plans").classList.add("hidden"));
+
+  async function sendChat(message) {
+    const input = $("#chat-input");
+    const text = (message || input.value).trim();
+    if (!text) return;
+    const host = $("#chat-messages");
+    host.insertAdjacentHTML("beforeend", `<div class="chat-message user">${escapeHtml(text)}</div>`);
+    host.insertAdjacentHTML("beforeend", '<div class="chat-message assistant loading">Thinking…</div>');
+    host.scrollTop = host.scrollHeight;
+    input.value = "";
+    try {
+      let balance = 0;
+      try {
+        const summary = await api(`/api/summary?period=${currentPeriod()}`);
+        balance = summary.balance;
+      } catch { /* Manual context remains usable. */ }
+      const result = await api("/api/plans/chat", {
+        method: "POST",
+        body: JSON.stringify({
+          message: text,
+          available_balance: balance,
+          plan_type: $("#plan-type").value,
+          period: $("#plan-period").value,
+          expected_income: Number($("#plan-income").value),
+          expenses: Number($("#plan-expenses").value),
+          savings_goal: Number($("#plan-savings").value),
+        }),
+      });
+      host.querySelector(".chat-message.loading")?.remove();
+      host.insertAdjacentHTML("beforeend", `<div class="chat-message assistant">${escapeHtml(result.reply)}</div>`);
+    } catch (error) {
+      host.querySelector(".chat-message.loading")?.remove();
+      host.insertAdjacentHTML("beforeend", `<div class="chat-message assistant">${escapeHtml(error.message)}</div>`);
+    }
+    host.scrollTop = host.scrollHeight;
+  }
+
+  $("#chat-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    sendChat();
+  });
+  $$("[data-chat-question]").forEach((button) => button.addEventListener("click", () => sendChat(button.dataset.chatQuestion)));
+  $("#chat-clear").addEventListener("click", () => {
+    $("#chat-messages").innerHTML = '<div class="chat-message assistant">Planning conversation cleared. Ask a financial planning question.</div>';
+  });
 
   $("#auth-toggle").addEventListener("click", () => {
     authMode = authMode === "login" ? "register" : "login";
@@ -501,6 +662,39 @@
         await refresh();
         notify("Budget deleted.");
       } catch (error) { notify(error.message, true); }
+      return;
+    }
+    const loadPlan = event.target.closest("[data-load-plan]");
+    if (loadPlan) {
+      try {
+        const result = await api(`/api/plans/${loadPlan.dataset.loadPlan}`);
+        $("#plan-type").value = result.plan.plan_type;
+        configurePlanPeriod();
+        $("#plan-period").value = result.plan.period;
+        $("#plan-income").value = result.plan.expected_income;
+        $("#plan-expenses").value = result.plan.expenses;
+        $("#plan-savings").value = result.plan.savings_goal;
+        renderPlan(result.plan);
+        $("#saved-plans").classList.add("hidden");
+      } catch (error) { notify(error.message, true); }
+      return;
+    }
+    const deletePlan = event.target.closest("[data-delete-plan]");
+    if (deletePlan && window.confirm("Delete this saved financial plan?")) {
+      try {
+        await api(`/api/plans/${deletePlan.dataset.deletePlan}`, { method: "DELETE" });
+        await loadSavedPlans(true);
+        notify("Financial plan deleted.");
+      } catch (error) { notify(error.message, true); }
+      return;
+    }
+    if (event.target.closest("#edit-generated-plan") && currentPlan) {
+      $("#plan-income").value = currentPlan.expected_income;
+      $("#plan-expenses").value = currentPlan.expenses;
+      $("#plan-savings").value = currentPlan.savings_goal;
+      $("#plan-period").value = currentPlan.period;
+      $("#plan-type").value = currentPlan.plan_type;
+      $("#plan-error").textContent = "Review and adjust the values, then generate again.";
       return;
     }
     if (event.target.closest('[data-action="export"]')) {

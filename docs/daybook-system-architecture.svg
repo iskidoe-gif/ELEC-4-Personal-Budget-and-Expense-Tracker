@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
+  <title id="title">DAYBOOK System Architecture</title>
+  <desc id="desc">A Flask-based client and backend architecture with SQLite or PostgreSQL, Excel export, Frankfurter API, and OpenAI chatbot integration through the Flask backend.</desc>
+  <rect width="1600" height="900" fill="#f5f7f2"/>
+  <text x="800" y="58" text-anchor="middle" font-family="Arial, sans-serif" font-size="34" font-weight="700" fill="#263d35">DAYBOOK System Architecture</text>
+  <rect x="80" y="110" width="1440" height="650" rx="22" fill="#ffffff" stroke="#dfe7de" stroke-width="3"/>
+  <text x="110" y="145" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#8a9690">DAYBOOK APPLICATION BOUNDARY</text>
+
+  <rect x="130" y="215" width="230" height="110" rx="12" fill="#edf5ef" stroke="#76a584" stroke-width="2"/>
+  <text x="245" y="255" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#263d35">User</text>
+  <text x="245" y="285" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" fill="#718078">Web browser / client</text>
+
+  <rect x="430" y="215" width="260" height="110" rx="12" fill="#ffffff" stroke="#8298b0" stroke-width="2"/>
+  <text x="560" y="255" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#263d35">DAYBOOK Frontend</text>
+  <text x="560" y="285" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" fill="#718078">HTML · CSS · JavaScript</text>
+
+  <rect x="760" y="215" width="300" height="110" rx="12" fill="#edf5ef" stroke="#326b52" stroke-width="3"/>
+  <text x="910" y="255" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#263d35">Flask Application Backend</text>
+  <text x="910" y="285" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" fill="#718078">Auth · validation · sessions</text>
+
+  <rect x="1130" y="215" width="320" height="110" rx="12" fill="#f0eef9" stroke="#b19cce" stroke-width="2"/>
+  <text x="1290" y="255" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" font-weight="700" fill="#263d35">Database</text>
+  <text x="1290" y="285" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" fill="#718078">SQLite / PostgreSQL</text>
+
+  <rect x="430" y="410" width="260" height="100" rx="12" fill="#fff2ea" stroke="#e7a274" stroke-width="2"/>
+  <text x="560" y="450" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" font-weight="700" fill="#263d35">Financial Management</text>
+  <text x="560" y="478" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" fill="#718078">Transactions · budgets · reports</text>
+
+  <rect x="760" y="410" width="300" height="100" rx="12" fill="#edf5ef" stroke="#76a584" stroke-width="2"/>
+  <text x="910" y="450" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" font-weight="700" fill="#263d35">Financial Planning</text>
+  <text x="910" y="478" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" fill="#718078">Yearly · monthly · daily</text>
+
+  <rect x="1130" y="410" width="320" height="100" rx="12" fill="#f5f5ee" stroke="#d0b767" stroke-width="2"/>
+  <text x="1290" y="450" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" font-weight="700" fill="#263d35">Excel Export Module</text>
+  <text x="1290" y="478" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" fill="#718078">Typed dates · widths · filters</text>
+
+  <rect x="760" y="560" width="300" height="100" rx="12" fill="#ffffff" stroke="#74aeb0" stroke-width="2"/>
+  <text x="910" y="600" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" font-weight="700" fill="#263d35">Chatbot Integration Service</text>
+  <text x="910" y="628" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" fill="#718078">Validation · timeout · rate limit</text>
+
+  <rect x="1130" y="760" width="320" height="90" rx="12" fill="#fff2ea" stroke="#e69665" stroke-width="2"/>
+  <text x="1290" y="800" text-anchor="middle" font-family="Arial, sans-serif" font-size="19" font-weight="700" fill="#263d35">External Chatbot API</text>
+  <text x="1290" y="828" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" fill="#718078">OpenAI · credentials stay in backend</text>
+
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#526d5b"/>
+    </marker>
+  </defs>
+  <g fill="none" stroke="#526d5b" stroke-width="3" marker-end="url(#arrow)">
+    <path d="M360 270 H430"/>
+    <path d="M690 270 H760"/>
+    <path d="M1060 270 H1130"/>
+    <path d="M910 325 V410"/>
+    <path d="M690 460 H760"/>
+    <path d="M1060 460 H1130"/>
+    <path d="M910 510 V560"/>
+    <path d="M1060 610 H1290 V760"/>
+  </g>
+  <g font-family="Arial, sans-serif" font-size="14" fill="#718078">
+    <text x="382" y="258">HTTPS</text>
+    <text x="695" y="258">JSON</text>
+    <text x="1070" y="258">SQL</text>
+    <text x="921" y="372">planning requests</text>
+    <text x="1068" y="598">suggestions</text>
+  </g>
+</svg>

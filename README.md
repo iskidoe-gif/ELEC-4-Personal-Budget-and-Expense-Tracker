@@ -31,6 +31,9 @@ account sees only its own records. This is an educational budgeting tool, not fi
 - **Budgets:** create, edit and delete category limits for a month, with an at-a-glance progress
   indicator.
 - **Reports:** current-month totals and category breakdown.
+- **Financial planning:** yearly, monthly, and daily projections with editable saved plans.
+- **Excel exports:** transaction reports with real date cells, readable date formats, filters and column widths.
+- **Planning assistant:** backend-proxied optional OpenAI chatbot with manual fallback and no exposed API key.
 - **Appearance:** light and dark themes follow the device preference by default; a manual choice
   is saved in the browser.
 - **Currency exchange:** USD-to-PHP conversion using Frankfurter, daily cache and friendly
@@ -182,6 +185,9 @@ command below. The first visit lets a new user create a personal account.
 | `SECRET_KEY` | Flask session signing; set a unique random value for deployment. | `replace-with-a-random-secret` |
 | `DATABASE_PATH` | SQLite file location. | `instance/budget_tracker.sqlite` |
 | `DEMO_PASSWORD` | Optional password used by the local sample-data seed script. Never use a real account password. | Blank; enter a demo-only value when prompted. |
+| `OPENAI_API_KEY` | Optional OpenAI API key for Financial Planning chatbot suggestions. Leave blank for manual-only mode. | `sk-...` |
+| `OPENAI_MODEL` | Optional chatbot model. | `gpt-4o-mini` |
+| `OPENAI_TIMEOUT_SECONDS` | Optional chatbot timeout in seconds. | `15` |
 
 See [.env.example](.env.example). Copy it to `.env` for local configuration; `.env` is ignored
 by Git. Never publish real secrets or commit `.env`.

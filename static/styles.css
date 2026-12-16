@@ -331,6 +331,46 @@ input:focus, select:focus { border-color: #83a98b !important; box-shadow: 0 0 0 
 [data-theme="dark"] .visual-stamp { border-color: #526e56; color: #bdd5bf; }
 [data-theme="dark"] .note-label { color: #9cc0a0; }
 [data-theme="dark"] .text-button { color: var(--green); }
+.balance-card .stat-label { color: #486b55; font-weight: 700; }
+.balance-card .stat-value { color: #1f4a32; font-size: clamp(26px, 2.8vw, 38px); line-height: 1.05; font-weight: 800; letter-spacing: -1.5px; overflow-wrap: anywhere; }
+.balance-card .stat-foot { color: #65816e; }
+[data-theme="dark"] .balance-card .stat-label { color: #b7cdbd; }
+[data-theme="dark"] .balance-card .stat-value { color: #e4f1e7; }
+[data-theme="dark"] .balance-card .stat-foot { color: #9db5a3; }
+.planning-controls { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.planning-controls label { display: grid; gap: 7px; color: #69776e; font-size: 10px; font-weight: 600; }
+.planning-controls input,
+.planning-controls select,
+.chat-form input { width: 100%; height: 40px; min-width: 0; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink); font-size: 11px; }
+.planning-actions { display: flex; gap: 9px; margin-top: 14px; }
+.planning-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(280px, .75fr); gap: 15px; margin-top: 15px; }
+.plan-result { min-height: 360px; }
+.plan-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 18px 0; }
+.plan-metric { padding: 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); }
+.plan-metric span { display: block; color: var(--muted); font-size: 9px; }
+.plan-metric strong { display: block; margin-top: 6px; font-size: 16px; }
+.plan-section { margin-top: 16px; }
+.plan-section h3 { margin: 0 0 9px; font-size: 12px; }
+.allocation-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 10px; }
+.plan-result-editable { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); }
+.planning-chat { min-height: 360px; display: flex; flex-direction: column; }
+.chat-disclosure { margin: 12px 0 8px; color: var(--muted); font-size: 9px; line-height: 1.5; }
+.chat-messages { min-height: 170px; max-height: 230px; overflow-y: auto; display: grid; align-content: start; gap: 8px; padding: 8px 0; }
+.chat-message { max-width: 88%; padding: 9px 10px; border-radius: 9px; font-size: 10px; line-height: 1.45; }
+.chat-message.assistant { justify-self: start; background: var(--green-pale); color: var(--ink); }
+.chat-message.user { justify-self: end; background: var(--green); color: #fff; }
+.chat-message.loading { opacity: .65; }
+.chat-suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin: 5px 0 9px; }
+.chat-suggestions button { padding: 6px 8px; border: 1px solid var(--line); border-radius: 20px; background: transparent; color: var(--green); font-size: 9px; }
+.chat-form { display: grid; grid-template-columns: 1fr auto; gap: 7px; margin-top: auto; }
+.saved-plans { margin-top: 15px; }
+.saved-plans-list { display: grid; gap: 8px; margin-top: 12px; }
+.saved-plan-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.saved-plan-row b { display: block; font-size: 11px; }
+.saved-plan-row small { color: var(--muted); font-size: 9px; }
+[data-theme="dark"] .planning-controls input,
+[data-theme="dark"] .planning-controls select,
+[data-theme="dark"] .chat-form input { background: #202c24; }
 @media (max-width: 1050px) {
   .sidebar { width: 220px; flex-basis: 220px; }
   .content { padding-right: 26px; padding-left: 26px; }
@@ -338,6 +378,8 @@ input:focus, select:focus { border-color: #83a98b !important; box-shadow: 0 0 0 
   .stat-card { padding: 15px 13px; }
   .dashboard-grid { grid-template-columns: 1fr; }
   .chart-layout { justify-content: center; }
+  .planning-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .planning-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
   .sidebar { position: fixed; z-index: 8; inset: 0 auto 0 0; width: 260px; box-shadow: 10px 0 30px #15291b20; transform: translateX(-105%); transition: transform .22s ease; }

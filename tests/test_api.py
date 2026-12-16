@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import requests
+from openpyxl import load_workbook
 
 import app as app_module
 from app import (
@@ -150,6 +151,64 @@ class TestBudgetApi(unittest.TestCase):
 
         self.client.post("/api/logout")
         self.assertFalse(self.client.get("/api/session").json["authenticated"])
+
+    def test_financial_plans_generate_save_update_and_delete(self):
+        generated = self.client.post("/api/plans/generate", json={
+            "plan_type": "monthly",
+            "period": "2026-12",
+            "expected_income": 20000,
+            "expenses": 8000,
+            "savings_goal": 3000,
+        })
+        self.assertEqual(generated.status_code, 200)
+        plan = generated.json["plan"]
+        self.assertEqual(plan["remaining"], 9000)
+        saved = self.client.post("/api/plans", json=plan)
+        self.assertEqual(saved.status_code, 201)
+        plan_id = saved.json["plan"]["id"]
+        updated = self.client.put(f"/api/plans/{plan_id}", json={
+            "title": "December edited plan",
+            "savings_goal": 3500,
+            "remaining": 8500,
+        })
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.json["plan"]["title"], "December edited plan")
+        listed = self.client.get("/api/plans")
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(len(listed.json["plans"]), 1)
+        deleted = self.client.delete(f"/api/plans/{plan_id}")
+        self.assertEqual(deleted.status_code, 204)
+
+    def test_chatbot_without_credentials_returns_manual_fallback(self):
+        with patch.dict("os.environ", {"OPENAI_API_KEY": ""}, clear=False):
+            response = self.client.post("/api/plans/chat", json={
+                "message": "How can I save more?",
+                "plan_type": "monthly",
+                "period": "2026-12",
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json["configured"])
+        self.assertIn("manual", response.json["reply"].lower())
+
+    def test_excel_report_uses_date_and_currency_cell_types(self):
+        self.client.post("/api/transactions", json={
+            "description": "Excel lunch",
+            "category": "Food & dining",
+            "type": "expense",
+            "amount": 125.50,
+            "date": "2026-12-09",
+        })
+        response = self.client.get("/api/reports/export.xlsx")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("spreadsheetml", response.content_type)
+        workbook = load_workbook(io.BytesIO(response.data), data_only=True)
+        sheet = workbook["Transactions"]
+        date_cell = sheet["A2"]
+        amount_cell = sheet["E2"]
+        self.assertIsInstance(date_cell.value, date)
+        self.assertEqual(date_cell.number_format, "MMM DD, YYYY")
+        self.assertIn("₱", amount_cell.number_format)
+        self.assertGreater(sheet.column_dimensions["A"].width, 12)
 
     def test_private_api_requires_sign_in(self):
         self.client.post("/api/logout")
