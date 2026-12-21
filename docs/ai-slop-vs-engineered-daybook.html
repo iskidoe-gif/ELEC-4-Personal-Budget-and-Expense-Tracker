@@ -91,7 +91,7 @@
     <div class="wrap">
       <p class="eyebrow">CS-08 · DEFENSE VISUAL</p>
       <h1>AI slop <em>vs</em> engineered Daybook</h1>
-      <p class="lede">A system-flow comparison: a fragile, unverified shortcut beside the real Daybook transaction path. The point is not whether AI was used; it is whether the result was validated, tested, and made dependable.</p>
+      <p class="lede">A system-flow comparison: a hypothetical unverified shortcut beside DAYBOOK’s actual transaction workflows. The point is not whether AI was used; it is whether the result was validated, tested, and made dependable.</p>
     </div>
   </header>
   <main class="wrap">
@@ -121,15 +121,15 @@
           <text x="478" y="100" text-anchor="middle" fill="var(--muted)" font-size="10">Uncertain result</text>
         </svg>
         <div class="flow" aria-label="Illustrative fragile application flow">
-          <div class="node"><b>Quick UI / CSV input</b><small>Looks complete in a happy-path demo</small></div>
+          <div class="node"><b>Hypothetical quick UI / CSV input</b><small>Illustrative shortcut; not a description of DAYBOOK</small></div>
           <span class="arrow" aria-hidden="true">↓</span>
-          <div class="node"><b>Raw payload → direct write</b><small>No field validation or user ownership check</small></div>
+          <div class="node"><b>Raw payload → unchecked write</b><small>Hypothetical: skips field validation and ownership checks</small></div>
           <span class="arrow" aria-hidden="true">↓</span>
-          <div class="node"><b>Unclear failure / hidden data issue</b><small>No stage logs or actionable error</small></div>
+          <div class="node"><b>Unclear failure / hidden data issue</b><small>Hypothetical: no useful processing status or error</small></div>
           <span class="arrow" aria-hidden="true">↓</span>
-          <div class="node"><b>Screenshot says “done”</b><small>No regression test protects the workflow</small></div>
+          <div class="node"><b>Screenshot says “done”</b><small>Hypothetical: no automated check verifies the workflow</small></div>
         </div>
-        <p class="outcome">A polished screen alone does not prove that records are valid, private, or exportable.</p>
+        <p class="outcome">A polished screen alone cannot demonstrate validation, account isolation, or working exports.</p>
       </section>
 
       <section class="panel" aria-labelledby="daybook-heading">
@@ -137,10 +137,10 @@
           <h2 id="daybook-heading">Engineered Daybook</h2>
           <span class="badge">Implemented flow</span>
         </div>
-        <p class="panel-intro">A defined path from authenticated input to persisted records, observable processing, and tested user-facing output.</p>
+        <p class="panel-intro">DAYBOOK validates form and CSV inputs, scopes records to the signed-in member, and tests important user-facing behavior.</p>
         <svg class="panel-illustration" viewBox="0 0 560 150" role="img" aria-labelledby="daybook-image-title daybook-image-desc">
           <title id="daybook-image-title">Illustration of the Daybook processing pipeline</title>
-          <desc id="daybook-image-desc">A transaction passes through validation and secure storage before reaching a dashboard with a confirmation check.</desc>
+          <desc id="daybook-image-desc">A member transaction is validated, stored within the member account, and made available to reports.</desc>
           <rect x="18" y="40" width="105" height="70" rx="12" fill="var(--surface)" stroke="var(--line)"/>
           <rect x="35" y="55" width="71" height="8" rx="4" fill="var(--soft)"/>
           <rect x="35" y="72" width="54" height="7" rx="3" fill="var(--line)"/>
@@ -163,22 +163,22 @@
           <text x="506" y="99" text-anchor="middle" fill="var(--muted)" font-size="10">Reports</text>
         </svg>
         <div class="flow" aria-label="Daybook transaction processing flow">
-          <div class="node"><b>Signed-in member → form or CSV</b><small>Authenticated request and explicit input format</small></div>
+          <div class="node"><b>Signed-in member → transaction form or CSV</b><small>Both transaction entry paths require an authenticated session</small></div>
           <span class="arrow" aria-hidden="true">↓</span>
-          <div class="node"><b>Flask validation + user-scoped access</b><small>Checks types, amounts, dates, categories, and ownership</small></div>
+          <div class="node"><b>Flask validation + member-scoped access</b><small>Checks transaction fields and restricts records to their owner</small></div>
           <span class="arrow" aria-hidden="true">↓</span>
-          <div class="node"><b>Acquire → Validate → Clean → Analyze</b><small>Reject invalid rows; normalize and deduplicate valid records</small></div>
+          <div class="node"><b>CSV import: Acquire → Validate → Clean → Analyze</b><small>Reject invalid rows; trim values, round amounts, and remove duplicates</small></div>
           <span class="arrow" aria-hidden="true">↓</span>
-          <div class="node"><b>Parameterized Store + stage logs</b><small>Records persist with processing status and errors</small></div>
+          <div class="node"><b>Parameterized Store + CSV pipeline logs</b><small>Import history records stage status, row counts, and validation errors</small></div>
           <span class="arrow" aria-hidden="true">↓</span>
-          <div class="node"><b>API → dashboard, budgets, reports, CSV</b><small>Automated tests cover validation, isolation, and export behavior</small></div>
+          <div class="node"><b>API → transactions, budgets, reports, CSV export</b><small>Tests cover key validation, member isolation, CSV import, and exports</small></div>
         </div>
         <p class="outcome">Each step has a defined responsibility, and important behavior is checked by tests instead of assumed.</p>
       </section>
     </div>
 
     <section class="evidence" aria-labelledby="evidence-heading">
-      <h2 id="evidence-heading">Reconstructed preview evidence</h2>
+      <h2 id="evidence-heading">Illustrative comparison and actual app screens</h2>
       <div class="evidence-grid">
         <figure class="evidence-card">
           <h3>Unengineered shortcut — desktop</h3>
@@ -228,10 +228,10 @@
     </section>
 
     <div class="checkpoints" aria-label="Engineering checkpoints">
-      <article><b>Validation</b><p>Reject bad values before they become saved transactions.</p></article>
-      <article><b>Data boundaries</b><p>Scope account records to the signed-in member.</p></article>
-      <article><b>Observability</b><p>Record pipeline stages and show clear failures.</p></article>
-      <article><b>Regression tests</b><p>Protect critical API and export behavior from breaking.</p></article>
+      <article><b>Transaction validation</b><p>Validate form fields and reject invalid CSV rows before storage.</p></article>
+      <article><b>Member isolation</b><p>Use the signed-in member ID when reading and changing personal records.</p></article>
+      <article><b>CSV import history</b><p>Keep per-stage status and row counts, including validation failures.</p></article>
+      <article><b>Regression tests</b><p>Cover important API, CSV, account-isolation, and export behavior.</p></article>
     </div>
 
     <p class="note"><strong>Defense takeaway:</strong> AI can assist with implementation, but engineering comes from deliberate design, verification, tests, and owning failures. The left column is an illustrative anti-pattern, not a claim about a specific AI tool.</p>
