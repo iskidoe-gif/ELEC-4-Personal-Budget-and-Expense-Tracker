@@ -64,11 +64,15 @@
     .checkpoints article { padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
     .checkpoints b { display: block; font-size: 11px; }
     .checkpoints p { margin: 5px 0 0; color: var(--muted); font-size: 10px; }
-    .panel-screenshots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
-    .screenshot-card { min-width: 0; margin: 0; padding: 8px; overflow: hidden; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
-    .screenshot-card img { display: block; width: 100%; height: 190px; object-fit: contain; border-radius: 7px; background: var(--paper); }
-    .screenshot-card figcaption { padding: 8px 4px 2px; color: var(--muted); font-size: 10px; }
-    .screenshot-card figcaption b { color: var(--ink); }
+    .evidence { margin-top: 26px; }
+    .evidence h2 { margin-bottom: 12px; font-size: 21px; }
+    .evidence-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .evidence-card { min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
+    .evidence-card h3 { margin: 0 0 9px; font: 700 15px "Manrope", system-ui, sans-serif; }
+    .evidence-card img, .evidence-card svg { display: block; width: 100%; height: 210px; object-fit: contain; border-radius: 7px; background: var(--paper); }
+    .evidence-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .evidence-pair img { height: 210px; }
+    .evidence-card figcaption { margin-top: 8px; color: var(--muted); font-size: 10px; }
     .note { margin-top: 16px; padding: 13px 15px; border-left: 3px solid var(--green); border-radius: 5px; background: var(--soft); color: var(--muted); font-size: 11px; }
     .footer { padding: 18px 0 30px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10px; text-align: center; }
     @media (max-width: 720px) {
@@ -77,8 +81,8 @@
       .comparison { grid-template-columns: 1fr; }
       .panel-intro { min-height: 0; }
       .checkpoints { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .panel-screenshots { grid-template-columns: 1fr; }
-      .screenshot-card img { height: 260px; }
+      .evidence-grid { grid-template-columns: 1fr; }
+      .evidence-card img, .evidence-card svg, .evidence-pair img { height: 230px; }
     }
   </style>
 </head>
@@ -126,16 +130,6 @@
           <div class="node"><b>Screenshot says “done”</b><small>No regression test protects the workflow</small></div>
         </div>
         <p class="outcome">A polished screen alone does not prove that records are valid, private, or exportable.</p>
-        <div class="panel-screenshots" aria-label="Daybook website screens illustrating the shortcut comparison">
-          <figure class="screenshot-card">
-            <img src="/docs/daybook-transactions-csv-desktop.png" alt="Daybook transactions page showing a complete interface with recorded transactions" loading="lazy">
-            <figcaption><b>Transactions screen</b> — a polished screen is one part of the workflow.</figcaption>
-          </figure>
-          <figure class="screenshot-card">
-            <img src="/docs/evidence/daybook-reports-mobile.png" alt="Daybook reports page displayed on a mobile screen" loading="lazy">
-            <figcaption><b>Reports screen</b> — a visual result by itself cannot verify data handling.</figcaption>
-          </figure>
-        </div>
       </section>
 
       <section class="panel" aria-labelledby="daybook-heading">
@@ -180,18 +174,58 @@
           <div class="node"><b>API → dashboard, budgets, reports, CSV</b><small>Automated tests cover validation, isolation, and export behavior</small></div>
         </div>
         <p class="outcome">Each step has a defined responsibility, and important behavior is checked by tests instead of assumed.</p>
-        <div class="panel-screenshots" aria-label="Daybook website screens illustrating implemented features">
-          <figure class="screenshot-card">
-            <img src="/docs/evidence/daybook-budgets-desktop.png" alt="Daybook budgets page showing budget limits and spending progress" loading="lazy">
-            <figcaption><b>Budgets screen</b> — category limits and tracked spending.</figcaption>
-          </figure>
-          <figure class="screenshot-card">
-            <img src="/docs/daybook-transactions-csv-mobile.png" alt="Daybook transactions page adapted for a mobile screen" loading="lazy">
-            <figcaption><b>Mobile transactions</b> — the workflow also fits smaller screens.</figcaption>
-          </figure>
-        </div>
       </section>
     </div>
+
+    <section class="evidence" aria-labelledby="evidence-heading">
+      <h2 id="evidence-heading">Reconstructed preview evidence</h2>
+      <div class="evidence-grid">
+        <figure class="evidence-card">
+          <h3>Unengineered shortcut — desktop</h3>
+          <svg viewBox="0 0 560 210" role="img" aria-labelledby="shortcut-desktop-title">
+            <title id="shortcut-desktop-title">Illustrative desktop preview of an unverified shortcut</title>
+            <rect x="20" y="20" width="520" height="170" rx="10" fill="var(--surface)" stroke="var(--line)"/>
+            <rect x="20" y="20" width="520" height="30" rx="10" fill="var(--amber)"/>
+            <circle cx="40" cy="35" r="4" fill="var(--amber-ink)"/><circle cx="55" cy="35" r="4" fill="var(--amber-ink)"/><circle cx="70" cy="35" r="4" fill="var(--amber-ink)"/>
+            <text x="45" y="78" fill="var(--ink)" font-size="14" font-weight="700">Quick budget preview</text>
+            <rect x="45" y="92" width="210" height="28" rx="4" fill="var(--paper)" stroke="var(--line)"/>
+            <rect x="45" y="132" width="210" height="24" rx="4" fill="var(--amber-ink)"/>
+            <text x="150" y="148" text-anchor="middle" fill="white" font-size="10">Save now</text>
+            <path d="M325 74 365 143h-80z" fill="var(--amber)" stroke="var(--amber-ink)" stroke-width="2"/><text x="325" y="119" text-anchor="middle" fill="var(--amber-ink)" font-size="24" font-weight="800">!</text>
+            <text x="390" y="100" fill="var(--muted)" font-size="11">No validation</text><text x="390" y="120" fill="var(--muted)" font-size="11">No ownership check</text><text x="390" y="140" fill="var(--muted)" font-size="11">Unclear failure</text>
+          </svg>
+          <figcaption>Illustrative UI only — a quick screen does not prove the data path works.</figcaption>
+        </figure>
+        <figure class="evidence-card">
+          <h3>Engineered Daybook — desktop</h3>
+          <div class="evidence-pair">
+            <img src="/docs/daybook-transactions-csv-desktop.png" alt="Daybook desktop transactions and CSV import screen" loading="lazy">
+            <img src="/docs/evidence/daybook-budgets-desktop.png" alt="Daybook desktop budgets screen" loading="lazy">
+          </div>
+          <figcaption>Real app screens: transactions, CSV import, and budgets.</figcaption>
+        </figure>
+        <figure class="evidence-card">
+          <h3>Unengineered shortcut — mobile</h3>
+          <svg viewBox="0 0 280 230" role="img" aria-labelledby="shortcut-mobile-title">
+            <title id="shortcut-mobile-title">Illustrative mobile preview of an unverified shortcut</title>
+            <rect x="74" y="10" width="132" height="210" rx="17" fill="var(--surface)" stroke="var(--line)" stroke-width="2"/>
+            <rect x="84" y="32" width="112" height="25" rx="5" fill="var(--amber)"/><text x="140" y="48" text-anchor="middle" fill="var(--ink)" font-size="9" font-weight="700">Quick budget</text>
+            <rect x="88" y="70" width="104" height="25" rx="4" fill="var(--paper)" stroke="var(--line)"/><rect x="88" y="104" width="104" height="22" rx="4" fill="var(--amber-ink)"/><text x="140" y="119" text-anchor="middle" fill="white" font-size="9">Save now</text>
+            <circle cx="140" cy="157" r="15" fill="var(--amber)" stroke="var(--amber-ink)"/><text x="140" y="163" text-anchor="middle" fill="var(--amber-ink)" font-size="18" font-weight="800">!</text>
+            <text x="140" y="191" text-anchor="middle" fill="var(--muted)" font-size="9">No validation or recovery</text>
+          </svg>
+          <figcaption>Illustrative mobile UI — the same unverified shortcut on a narrow screen.</figcaption>
+        </figure>
+        <figure class="evidence-card">
+          <h3>Engineered Daybook — mobile</h3>
+          <div class="evidence-pair">
+            <img src="/docs/daybook-transactions-csv-mobile.png" alt="Daybook mobile transactions screen" loading="lazy">
+            <img src="/docs/evidence/daybook-reports-mobile.png" alt="Daybook mobile reports screen" loading="lazy">
+          </div>
+          <figcaption>Real mobile screens: transactions and reports.</figcaption>
+        </figure>
+      </div>
+    </section>
 
     <div class="checkpoints" aria-label="Engineering checkpoints">
       <article><b>Validation</b><p>Reject bad values before they become saved transactions.</p></article>
