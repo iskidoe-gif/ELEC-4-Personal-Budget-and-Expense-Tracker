@@ -6,3 +6,4 @@ instance/*.sqlite
 instance/*.db
 docs/test-results.txt
 .pytest_cache/
+.env.example
