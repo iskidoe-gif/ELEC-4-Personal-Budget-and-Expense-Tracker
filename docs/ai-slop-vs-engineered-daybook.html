@@ -64,13 +64,9 @@
     .checkpoints article { padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
     .checkpoints b { display: block; font-size: 11px; }
     .checkpoints p { margin: 5px 0 0; color: var(--muted); font-size: 10px; }
-    .screenshots { margin-top: 28px; }
-    .screenshots-heading { margin-bottom: 13px; }
-    .screenshots-heading h2 { font-size: 21px; }
-    .screenshots-heading p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
-    .screenshot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+    .panel-screenshots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
     .screenshot-card { min-width: 0; margin: 0; padding: 8px; overflow: hidden; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
-    .screenshot-card img { display: block; width: 100%; height: 240px; object-fit: contain; border-radius: 7px; background: var(--paper); }
+    .screenshot-card img { display: block; width: 100%; height: 190px; object-fit: contain; border-radius: 7px; background: var(--paper); }
     .screenshot-card figcaption { padding: 8px 4px 2px; color: var(--muted); font-size: 10px; }
     .screenshot-card figcaption b { color: var(--ink); }
     .note { margin-top: 16px; padding: 13px 15px; border-left: 3px solid var(--green); border-radius: 5px; background: var(--soft); color: var(--muted); font-size: 11px; }
@@ -81,7 +77,7 @@
       .comparison { grid-template-columns: 1fr; }
       .panel-intro { min-height: 0; }
       .checkpoints { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .screenshot-grid { grid-template-columns: 1fr; }
+      .panel-screenshots { grid-template-columns: 1fr; }
       .screenshot-card img { height: 260px; }
     }
   </style>
@@ -130,6 +126,16 @@
           <div class="node"><b>Screenshot says “done”</b><small>No regression test protects the workflow</small></div>
         </div>
         <p class="outcome">A polished screen alone does not prove that records are valid, private, or exportable.</p>
+        <div class="panel-screenshots" aria-label="Daybook website screens illustrating the shortcut comparison">
+          <figure class="screenshot-card">
+            <img src="/docs/daybook-transactions-csv-desktop.png" alt="Daybook transactions page showing a complete interface with recorded transactions" loading="lazy">
+            <figcaption><b>Transactions screen</b> — a polished screen is one part of the workflow.</figcaption>
+          </figure>
+          <figure class="screenshot-card">
+            <img src="/docs/evidence/daybook-reports-mobile.png" alt="Daybook reports page displayed on a mobile screen" loading="lazy">
+            <figcaption><b>Reports screen</b> — a visual result by itself cannot verify data handling.</figcaption>
+          </figure>
+        </div>
       </section>
 
       <section class="panel" aria-labelledby="daybook-heading">
@@ -174,6 +180,16 @@
           <div class="node"><b>API → dashboard, budgets, reports, CSV</b><small>Automated tests cover validation, isolation, and export behavior</small></div>
         </div>
         <p class="outcome">Each step has a defined responsibility, and important behavior is checked by tests instead of assumed.</p>
+        <div class="panel-screenshots" aria-label="Daybook website screens illustrating implemented features">
+          <figure class="screenshot-card">
+            <img src="/docs/evidence/daybook-budgets-desktop.png" alt="Daybook budgets page showing budget limits and spending progress" loading="lazy">
+            <figcaption><b>Budgets screen</b> — category limits and tracked spending.</figcaption>
+          </figure>
+          <figure class="screenshot-card">
+            <img src="/docs/daybook-transactions-csv-mobile.png" alt="Daybook transactions page adapted for a mobile screen" loading="lazy">
+            <figcaption><b>Mobile transactions</b> — the workflow also fits smaller screens.</figcaption>
+          </figure>
+        </div>
       </section>
     </div>
 
@@ -183,31 +199,6 @@
       <article><b>Observability</b><p>Record pipeline stages and show clear failures.</p></article>
       <article><b>Regression tests</b><p>Protect critical API and export behavior from breaking.</p></article>
     </div>
-
-    <section class="screenshots" aria-labelledby="screenshots-heading">
-      <div class="screenshots-heading">
-        <h2 id="screenshots-heading">Screens from the Daybook website</h2>
-        <p>Actual app screenshots show the features behind the engineered flow, on desktop and mobile.</p>
-      </div>
-      <div class="screenshot-grid">
-        <figure class="screenshot-card">
-          <img src="/docs/daybook-transactions-csv-desktop.png" alt="Daybook desktop transactions page showing transaction records and CSV import controls" loading="lazy">
-          <figcaption><b>Transactions and CSV import</b> — records, categories, dates, amounts, and import controls.</figcaption>
-        </figure>
-        <figure class="screenshot-card">
-          <img src="/docs/evidence/daybook-budgets-desktop.png" alt="Daybook budget page showing budget categories and spending progress" loading="lazy">
-          <figcaption><b>Budgets</b> — category limits and spending progress in the app.</figcaption>
-        </figure>
-        <figure class="screenshot-card">
-          <img src="/docs/evidence/daybook-reports-mobile.png" alt="Daybook reports page on a mobile screen with income, expenses, savings, and category spending" loading="lazy">
-          <figcaption><b>Reports on mobile</b> — income, expenses, savings, category spending, and CSV download.</figcaption>
-        </figure>
-        <figure class="screenshot-card">
-          <img src="/docs/daybook-transactions-csv-mobile.png" alt="Daybook transactions and CSV import page on a mobile screen" loading="lazy">
-          <figcaption><b>Transactions on mobile</b> — the transaction workflow adapts to a narrow screen.</figcaption>
-        </figure>
-      </div>
-    </section>
 
     <p class="note"><strong>Defense takeaway:</strong> AI can assist with implementation, but engineering comes from deliberate design, verification, tests, and owning failures. The left column is an illustrative anti-pattern, not a claim about a specific AI tool.</p>
   </main>
